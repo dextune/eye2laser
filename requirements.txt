@@ -1,0 +1,13 @@
+# EYE2LASER runtime dependencies (Python >= 3.10)
+# System binaries required on PATH (not installed via pip):
+#   - ffmpeg  (H.264 / libx264 + AAC muxing)
+#   - ffprobe (media stream probing and duration validation)
+#
+# Note: mediapipe==0.10.21 is pinned to match the bundled FaceMesh Attention
+# TFLite graphs (478 iris landmarks) verified by EYE2LASER's benchmark suite.
+
+numpy>=1.24
+opencv-python-headless>=4.8
+mediapipe==0.10.21
+onnxruntime>=1.16
+pillow>=10.0

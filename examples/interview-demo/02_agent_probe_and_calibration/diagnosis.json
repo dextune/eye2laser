@@ -1,0 +1,62 @@
+{
+  "input_telemetry": "/tmp/eye2laser_job/pass1/telemetry_pass1.json",
+  "total_valid_frames": 360,
+  "blink_hold_frames_count": 20,
+  "blink_hold_frames_sample": [
+    76,
+    77,
+    78,
+    79,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117
+  ],
+  "state_transitions_count": 18,
+  "agent_priority_inspection_frames": [
+    24,
+    25,
+    26,
+    34,
+    60,
+    75,
+    82,
+    91,
+    259,
+    304
+  ],
+  "adjustments_applied": [
+    "Refined target face vertical alignment: face_offset_y_ratio +0.000 -> -0.100, face_ellipse_scale_y -> 0.530 (19 near-face skimming frames detected)."
+  ],
+  "output_calibration_path": "/tmp/eye2laser_job/calibrated/calibrated_config.json",
+  "calibrated_parameters": {
+    "shooter_side": "left",
+    "yaw_offset_deg": 0.0,
+    "pitch_offset_deg": 0.0,
+    "iris_micro_gain": 0.32,
+    "camera_yaw_cone_deg": 13.0,
+    "camera_pitch_cone_deg": 14.0,
+    "down_pitch_thresh_deg": -13.5,
+    "max_angle_step_deg": 11.5,
+    "blink_ear_threshold": 0.145,
+    "face_ellipse_scale_x": 0.5,
+    "face_ellipse_scale_y": 0.53,
+    "face_offset_y_ratio": -0.1,
+    "body_ellipse_scale_x": 0.92,
+    "body_ellipse_scale_y": 0.95,
+    "body_offset_y_ratio": 1.05,
+    "hysteresis_frames": 3,
+    "depth_ema_alpha": 0.15,
+    "target_prior_box": [
+      773.9,
+      268.1,
+      154.1,
+      195.1
+    ],
+    "notes": "Refined target face vertical alignment: face_offset_y_ratio +0.000 -> -0.100, face_ellipse_scale_y -> 0.530 (19 near-face skimming frames detected)."
+  }
+}

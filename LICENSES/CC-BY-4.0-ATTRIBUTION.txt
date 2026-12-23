@@ -1,0 +1,37 @@
+Creative Commons Attribution 4.0 International (CC BY 4.0) — Media Attribution
+License URL: https://creativecommons.org/licenses/by/4.0/
+
+Applies to benchmark clips `03_glasses_speaker` (`03_glasses_speaker.mp4`) and
+`06_panel_multi` (`06_panel_multi.mp4`), and any derived evaluation renders, contact sheets,
+or QA strips produced from them.
+
+1. Benchmark Clip `03_glasses_speaker` (`03_glasses_speaker.mp4`):
+   - Title: Keynote, A Conversation with Linus Torvalds (Open Source Leadership Summit 2017)
+   - Author / Creator: The Linux Foundation
+   - Original Source: YouTube (https://www.youtube.com/watch?v=Efi9wa4Fwds)
+   - Repository Source: Wikimedia Commons
+     https://commons.wikimedia.org/wiki/File:Keynote,_A_Conversation_with_Linus_Torvalds_(Efi9wa4Fwds).webm
+   - Date: 17 February 2017
+   - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   - Modifications / Adaptation by EYE2LASER:
+     Trimmed 8.00-second excerpt (00:05:00 to 00:05:08, 240 frames at 30.00 fps), normalized to
+     1280x720 H.264 (yuv420p) with AAC stereo audio (44.1 kHz). Any benchmark render additionally
+     overlays EYE2LASER 3D eye-gaze laser beams, reticles, radar, and PiP telemetry.
+
+2. Benchmark Clip `06_panel_multi` (`06_panel_multi.mp4`):
+   - Title: Panel at WIPO: The Right to Research in International Copyright (Full length). 10 May 2022.
+   - Author / Creator: PIJIP (Program on Information Justice and Intellectual Property,
+     American University Washington College of Law) / Ben Cashdan (@pijipvideo)
+   - Original Source: YouTube (https://www.youtube.com/watch?v=_nhsi_WrYvk)
+   - License Reference: Geneva Centre on Knowledge Governance Video Library
+     (https://knowledgegov.org/publications/video-library/)
+   - Repository Source: Wikimedia Commons
+     https://commons.wikimedia.org/wiki/File:Panel_at_WIPO_The_Right_to_Research_in_International_Copyright_(Full_length)._10_May_2022._(1).webm
+   - Date: 10 May 2022
+   - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   - Modifications / Adaptation by EYE2LASER:
+     Trimmed 8.00-second excerpt (00:10:00 to 00:10:08, 240 frames at 30.00 fps), scaled and
+     normalized to 1280x720 H.264 (yuv420p) with AAC stereo audio (44.1 kHz). Any benchmark
+     render additionally overlays EYE2LASER 3D eye-gaze laser beams, reticles, radar, and PiP telemetry.
+
+No endorsement by The Linux Foundation, Linus Torvalds, PIJIP, WIPO, or any featured panelist is implied.

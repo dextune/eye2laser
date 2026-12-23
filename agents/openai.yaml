@@ -1,0 +1,13 @@
+interface:
+  display_name: EYE2LASER
+  short_description: Track sub-pixel 3D eye gaze in video and render calibrated laser HUDs with agent-led focus QA
+  default_prompt: "Use EYE2LASER to probe the attached video, run the memory-pooled neural gaze pipeline, inspect the 12-frame contact sheet and binocular focus strip, calibrate any focus drift, and export an approved H.264/AAC MP4."
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+    - chatgpt
+    - codex
+    - api
+    - atlas
+  allow_implicit_invocation: true

@@ -1,0 +1,21 @@
+Public Domain (U.S. Government Work / NASA) — Media Provenance Notice
+NASA Media Usage Guidelines: https://www.nasa.gov/nasa-brand-center/images-and-media/
+
+Applies to benchmark clip `02_solo_monologue` (`02_solo_monologue.mp4`) and any derived
+evaluation renders, contact sheets, or QA strips produced from it.
+
+Source Work:
+- Title: NASA Interview Opportunity- Celebrate the James Webb Space Telescope's First Year
+  Of Amazing Science With a New Observation Live Shots (SVS14349 - Amber Straughn new image)
+- Creator / Agency: NASA / Goddard Space Flight Center Scientific Visualization Studio
+  (featured speaker: Dr. Amber Straughn)
+- Repository Source: Wikimedia Commons
+  https://commons.wikimedia.org/wiki/File:NASA_Interview_Opportunity-_Celebrate_the_James_Webb_Space_Telescope%E2%80%99s_First_Year_Of_Amazing_Science_With_a_New_Observation_Live_Shots_(SVS14349_-_Amber_Straughn_new_image).webm
+- License / Status: Public Domain in the United States (work solely created by NASA; PD-USGov-NASA).
+- Modifications / Adaptation by EYE2LASER:
+  Trimmed 8.00-second excerpt (00:00:12 to 00:00:20, 240 frames at 30.00 fps), scaled/padded
+  to 1280x720 H.264 (yuv420p) with AAC stereo audio (44.1 kHz). Any benchmark render additionally
+  overlays EYE2LASER 3D eye-gaze laser beams, reticles, radar, and PiP telemetry.
+
+Note: In accordance with NASA Media Usage Guidelines, EYE2LASER does not imply NASA endorsement
+or sponsorship of this project or its outputs.

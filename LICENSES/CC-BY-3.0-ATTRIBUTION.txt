@@ -1,0 +1,49 @@
+Creative Commons Attribution 3.0 Unported (CC BY 3.0) — Media Attribution
+License URL: https://creativecommons.org/licenses/by/3.0/
+
+1. Example Pack Media (`examples/interview-demo/`) & Benchmark Clip `01_red_carpet_duo`:
+   - Derived outputs:
+     * `examples/interview-demo/01_videos/eye2laser_interview_demo.mp4`
+     * `examples/interview-demo/01_videos/eye2laser_preview.gif` (animated README preview)
+     * `examples/interview-demo/01_videos/preview.jpg`
+     * `examples/interview-demo/02_agent_probe_and_calibration/probe_sheet.jpg`
+     * `examples/interview-demo/03_telemetry_and_qa/qa_12frames.jpg`
+     * `examples/interview-demo/03_telemetry_and_qa/qa_focus_strip.jpg`
+     * `examples/benchmark-clips/benchmark_overview.jpg` (composite sheet containing frames from `01`, `04`, `05` alongside CC BY 4.0 and PD-USGov-NASA clips)
+     * Benchmark raw clip: `01_red_carpet_duo.mp4`
+   - Title: Carolyn Hennesy "General Hospital" interview at Red Carpet Events LA Grammy Lounge
+   - Author / Creator: thembnevents (https://www.youtube.com/user/thembnevents)
+   - Repository Source: Wikimedia Commons
+     https://commons.wikimedia.org/wiki/File:Carolyn_Hennesy_%22General_Hospital%22_interview_at_Red_Carpet_Events_LA_Grammy_Lounge.webm
+   - License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+   - Modifications / Adaptation by EYE2LASER:
+     Trimmed 12.01-second excerpt (00:00:20 to 00:00:32, 360 frames at 29.97 fps, 1280x720 H.264/AAC).
+     Demo renders additionally composite EYE2LASER dual 3D eye-gaze laser rays, target-hit reticles,
+     top-down 3D (X-Z) radar, and zoomed EYE(S) PiP telemetry overlays. Original AAC stereo audio preserved.
+
+2. Benchmark Clip `04_right_shooter_duo` (`04_right_shooter_duo.mp4`):
+   - Title: Interview by Rupika Sharma with Abhinava Srivastava (Partnerships Working Group member)
+   - Author / Creator: Rupika Sharma
+   - Original Source: YouTube (https://www.youtube.com/watch?v=ufldh32Khc8) — reviewed on Wikimedia Commons
+   - Repository Source: Wikimedia Commons
+     https://commons.wikimedia.org/wiki/File:Interview_by_Rupika_Sharma_with_Abhinava_Srivastava_(Partnerships_Working_Group_member).webm
+   - License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+   - Modifications / Adaptation by EYE2LASER:
+     Trimmed 8.01-second excerpt (00:02:00 to 00:02:08, 240 frames at 30.00 fps), scaled and
+     re-encoded to 1280x720 H.264 (yuv420p) with AAC stereo audio (44.1 kHz). Any benchmark render
+     overlays EYE2LASER 3D gaze visualization telemetry.
+
+3. Benchmark Clip `05_multicut_interview` (`05_multicut_interview.mp4`):
+   - Title: Interview- Chloe Grace Moretz (Greta)
+   - Author / Creator: Sidewalks Entertainment
+   - Original Source: Vimeo (https://vimeo.com/321084513) — reviewed on Wikimedia Commons
+   - Repository Source: Wikimedia Commons
+     https://commons.wikimedia.org/wiki/File:Interview-_Chloe_Grace_Moretz_(Greta).webm
+   - License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+   - Modifications / Adaptation by EYE2LASER:
+     Concatenated two 4.00-second excerpts from different camera angles of the same interview
+     (00:03:00 to 00:03:04 + 00:04:10 to 00:04:14, hard scene cut at t=4.0s; 241 frames total
+     at 30.00 fps), normalized to 1280x720 H.264 (yuv420p) with AAC stereo audio (44.1 kHz).
+     Any benchmark render overlays EYE2LASER 3D gaze visualization telemetry.
+
+No endorsement by any creator, platform, or featured individual is implied.

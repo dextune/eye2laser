@@ -1,0 +1,277 @@
+{
+  "eye2laser_version": "1.0.0",
+  "video": {
+    "path": "/working_dir/c_ef9e0c4aed246c22/artifacts/file_generation/ttl=63d/intermediate/interview_raw.mp4",
+    "width": 1280,
+    "height": 720,
+    "fps": 29.97,
+    "total_frames": 360,
+    "duration_s": 12.012
+  },
+  "cast_analysis": {
+    "sampled_frames": 24,
+    "left_subject_coverage": 1.0,
+    "right_subject_coverage": 0.25,
+    "recommended_shooter": "left",
+    "shooter_median_iris_radius_px": 5.75,
+    "shooter_median_ear": 0.353,
+    "recommended_blink_ear_threshold": 0.145,
+    "target_prior_box": [
+      773.9,
+      268.1,
+      154.1,
+      195.1
+    ]
+  },
+  "agent_warnings": [
+    "Co-subject (right) is in side-profile for 75% of sampled frames; optical-flow + template + skin-prior fallback activated."
+  ],
+  "recommended_calibration": {
+    "shooter_side": "left",
+    "yaw_offset_deg": 0.0,
+    "pitch_offset_deg": 0.0,
+    "iris_micro_gain": 0.32,
+    "camera_yaw_cone_deg": 13.0,
+    "camera_pitch_cone_deg": 14.0,
+    "down_pitch_thresh_deg": -13.5,
+    "max_angle_step_deg": 11.5,
+    "blink_ear_threshold": 0.145,
+    "face_ellipse_scale_x": 0.5,
+    "face_ellipse_scale_y": 0.48,
+    "face_offset_y_ratio": 0.0,
+    "body_ellipse_scale_x": 0.92,
+    "body_ellipse_scale_y": 0.95,
+    "body_offset_y_ratio": 1.05,
+    "hysteresis_frames": 3,
+    "depth_ema_alpha": 0.15,
+    "target_prior_box": [
+      773.9,
+      268.1,
+      154.1,
+      195.1
+    ],
+    "notes": "Auto-initialized from eye2laser_probe (24 keyframes)"
+  },
+  "artifacts": {
+    "probe_sheet": "/tmp/eye2laser_job/probe/probe_sheet.jpg",
+    "initial_calibration": "/tmp/eye2laser_job/probe/probe_calibration.json"
+  },
+  "samples": [
+    {
+      "frame_idx": 0,
+      "time_s": 0.0,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 9.8,
+      "left_pitch_deg": 3.8,
+      "left_ear": 0.375
+    },
+    {
+      "frame_idx": 16,
+      "time_s": 0.53,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 1.4,
+      "left_pitch_deg": 2.6,
+      "left_ear": 0.338
+    },
+    {
+      "frame_idx": 31,
+      "time_s": 1.03,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 2.6,
+      "left_pitch_deg": -1.0,
+      "left_ear": 0.267
+    },
+    {
+      "frame_idx": 47,
+      "time_s": 1.57,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 15.2,
+      "left_pitch_deg": 6.7,
+      "left_ear": 0.358
+    },
+    {
+      "frame_idx": 62,
+      "time_s": 2.07,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 27.6,
+      "left_pitch_deg": 10.4,
+      "left_ear": 0.349
+    },
+    {
+      "frame_idx": 78,
+      "time_s": 2.6,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 29.4,
+      "left_pitch_deg": 9.9,
+      "left_ear": 0.09
+    },
+    {
+      "frame_idx": 94,
+      "time_s": 3.14,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 22.1,
+      "left_pitch_deg": 3.9,
+      "left_ear": 0.316
+    },
+    {
+      "frame_idx": 109,
+      "time_s": 3.64,
+      "left_detected": true,
+      "right_detected": true,
+      "left_yaw_deg": 16.4,
+      "left_pitch_deg": -3.2,
+      "left_ear": 0.182
+    },
+    {
+      "frame_idx": 125,
+      "time_s": 4.17,
+      "left_detected": true,
+      "right_detected": true,
+      "left_yaw_deg": 16.8,
+      "left_pitch_deg": 5.3,
+      "left_ear": 0.208
+    },
+    {
+      "frame_idx": 140,
+      "time_s": 4.67,
+      "left_detected": true,
+      "right_detected": true,
+      "left_yaw_deg": 39.5,
+      "left_pitch_deg": 11.9,
+      "left_ear": 0.256
+    },
+    {
+      "frame_idx": 156,
+      "time_s": 5.21,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 29.0,
+      "left_pitch_deg": 3.6,
+      "left_ear": 0.373
+    },
+    {
+      "frame_idx": 172,
+      "time_s": 5.74,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 36.5,
+      "left_pitch_deg": 2.1,
+      "left_ear": 0.399
+    },
+    {
+      "frame_idx": 187,
+      "time_s": 6.24,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 22.4,
+      "left_pitch_deg": 13.7,
+      "left_ear": 0.36
+    },
+    {
+      "frame_idx": 203,
+      "time_s": 6.77,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": -16.8,
+      "left_pitch_deg": 5.3,
+      "left_ear": 0.403
+    },
+    {
+      "frame_idx": 219,
+      "time_s": 7.31,
+      "left_detected": true,
+      "right_detected": true,
+      "left_yaw_deg": -44.6,
+      "left_pitch_deg": 10.4,
+      "left_ear": 0.422
+    },
+    {
+      "frame_idx": 234,
+      "time_s": 7.81,
+      "left_detected": true,
+      "right_detected": true,
+      "left_yaw_deg": -4.6,
+      "left_pitch_deg": 10.6,
+      "left_ear": 0.372
+    },
+    {
+      "frame_idx": 250,
+      "time_s": 8.34,
+      "left_detected": true,
+      "right_detected": true,
+      "left_yaw_deg": 5.1,
+      "left_pitch_deg": 9.7,
+      "left_ear": 0.328
+    },
+    {
+      "frame_idx": 265,
+      "time_s": 8.84,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 40.3,
+      "left_pitch_deg": -7.8,
+      "left_ear": 0.374
+    },
+    {
+      "frame_idx": 281,
+      "time_s": 9.38,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 36.1,
+      "left_pitch_deg": -5.9,
+      "left_ear": 0.497
+    },
+    {
+      "frame_idx": 297,
+      "time_s": 9.91,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 41.1,
+      "left_pitch_deg": -7.6,
+      "left_ear": 0.463
+    },
+    {
+      "frame_idx": 312,
+      "time_s": 10.41,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 20.5,
+      "left_pitch_deg": -2.1,
+      "left_ear": 0.271
+    },
+    {
+      "frame_idx": 328,
+      "time_s": 10.94,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 13.1,
+      "left_pitch_deg": 6.2,
+      "left_ear": 0.375
+    },
+    {
+      "frame_idx": 343,
+      "time_s": 11.44,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 27.0,
+      "left_pitch_deg": 2.4,
+      "left_ear": 0.209
+    },
+    {
+      "frame_idx": 359,
+      "time_s": 11.98,
+      "left_detected": true,
+      "right_detected": false,
+      "left_yaw_deg": 33.4,
+      "left_pitch_deg": -7.5,
+      "left_ear": 0.296
+    }
+  ]
+}

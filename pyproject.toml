@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eye2laser"
+version = "1.0.0"
+description = "Agent-first 3D eye-gaze laser ray, reticle, radar, and modular tactical HUD overlay pipeline for video."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+    { name = "DEXTUNE" },
+]
+keywords = [
+    "gaze-estimation",
+    "eye-tracking",
+    "computer-vision",
+    "video-overlay",
+    "hud",
+    "mediapipe",
+    "onnxruntime",
+    "3d-gaze",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Scientific/Engineering :: Image Processing",
+]
+dependencies = [
+    "numpy>=1.24",
+    "opencv-python-headless>=4.8",
+    "mediapipe==0.10.21",
+    "onnxruntime>=1.16",
+    "pillow>=10.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/dextune/eye2laser"
+Repository = "https://github.com/dextune/eye2laser"
+Documentation = "https://github.com/dextune/eye2laser/blob/main/docs/licensing.md"
+Changelog = "https://github.com/dextune/eye2laser/blob/main/CHANGELOG.md"
+
+[project.scripts]
+eye2laser-run = "eye2laser_run:main"
+eye2laser-probe = "eye2laser_probe:main"
+eye2laser-calibrate = "eye2laser_calibrate:main"
+eye2laser-review = "eye2laser_review:main"
+eye2laser-delivery = "eye2laser_delivery:main"
+eye2laser-benchmark = "eye2laser_benchmark:main"
+
+[tool.setuptools]
+package-dir = { "" = "scripts" }
+py-modules = [
+    "eye2laser_benchmark",
+    "eye2laser_calibrate",
+    "eye2laser_common",
+    "eye2laser_delivery",
+    "eye2laser_gaze",
+    "eye2laser_probe",
+    "eye2laser_render",
+    "eye2laser_review",
+    "eye2laser_run",
+    "eye2laser_track",
+]

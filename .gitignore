@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+deps/
+models/*.onnx
+jobs/
+takes/
+.DS_Store

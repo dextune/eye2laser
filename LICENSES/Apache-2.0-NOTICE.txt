@@ -1,0 +1,11 @@
+Apache License, Version 2.0 (Summary & Reference Notice)
+Full text: https://www.apache.org/licenses/LICENSE-2.0
+
+Components in the EYE2LASER runtime workflow governed by Apache-2.0 when installed:
+1. Google AI Edge MediaPipe (`mediapipe==0.10.21`) — https://github.com/google-ai-edge/mediapipe
+   Includes Face Detection and FaceMesh Attention (478 iris landmarks) TFLite graphs inside the wheel.
+2. OpenCV (`opencv-python-headless` / `opencv-python`) — https://github.com/opencv/opencv
+
+When redistributing binary packages or containers containing Apache-2.0 components, comply with
+Section 4 of the Apache License, Version 2.0 (include a copy of the license, retain upstream
+copyright/attribution notices, and preserve any upstream NOTICE file).

@@ -1,0 +1,26 @@
+{
+  "shooter_side": "left",
+  "yaw_offset_deg": 0.0,
+  "pitch_offset_deg": 0.0,
+  "iris_micro_gain": 0.32,
+  "camera_yaw_cone_deg": 13.0,
+  "camera_pitch_cone_deg": 14.0,
+  "down_pitch_thresh_deg": -13.5,
+  "max_angle_step_deg": 11.5,
+  "blink_ear_threshold": 0.145,
+  "face_ellipse_scale_x": 0.5,
+  "face_ellipse_scale_y": 0.53,
+  "face_offset_y_ratio": -0.1,
+  "body_ellipse_scale_x": 0.92,
+  "body_ellipse_scale_y": 0.95,
+  "body_offset_y_ratio": 1.05,
+  "hysteresis_frames": 3,
+  "depth_ema_alpha": 0.15,
+  "target_prior_box": [
+    773.9,
+    268.1,
+    154.1,
+    195.1
+  ],
+  "notes": "Refined target face vertical alignment: face_offset_y_ratio +0.000 -> -0.100, face_ellipse_scale_y -> 0.530 (19 near-face skimming frames detected)."
+}

@@ -1,0 +1,10 @@
+{
+  "project": "EYE2LASER",
+  "reviewer": "eye2laser-benchmark",
+  "status": "approved",
+  "inspected_sheets": [
+    "qa_12frames.png",
+    "qa_focus_strip.png"
+  ],
+  "notes": "Auto-recorded by eye2laser_benchmark for 01_red_carpet_duo (mode=duo)."
+}
