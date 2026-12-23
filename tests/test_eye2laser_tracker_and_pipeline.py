@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -19,6 +20,7 @@ from eye2laser_common import (  # noqa: E402
     Eye2LaserPupilMetrics,
 )
 from eye2laser_delivery import record_eye2laser_approval, verify_eye2laser_delivery  # noqa: E402
+from eye2laser_probe import probe_video  # noqa: E402
 from eye2laser_render import Eye2LaserRenderer  # noqa: E402
 from eye2laser_track import Eye2LaserTracker  # noqa: E402
 from eye2laser_review import run_qa_audit  # noqa: E402
@@ -69,6 +71,34 @@ class TestEye2LaserTrackerAndPipeline(unittest.TestCase):
         self.frame = np.full((720, 1280, 3), 36, dtype=np.uint8)
         self.target = _make_face(770.0, 272.0, -25.0, 0.0)
 
+    @patch("eye2laser_probe.Eye2LaserGazeEstimator")
+    def test_probe_seeds_target_from_first_shot_only(self, estimator) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            video = Path(td) / "cut.mp4"
+            writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 30, (1280, 720))
+            for i in range(12):
+                writer.write(self.frame if i < 6 else 255 - self.frame)
+            writer.release()
+            estimator.return_value.detect_faces.side_effect = [
+                [_make_face(420, 270, 0, 0), _make_face(x, 270, 0, 0)]
+                for x in (670, 670, 670, 870, 870, 870)
+            ]
+            report = probe_video(video, Path(td), num_samples=6)
+            self.assertEqual(report["video"]["scene_cut_frames"], [6])
+            self.assertEqual(report["cast_analysis"]["target_prior_box"][0], 670)
+
+    def test_auto_solo_prefers_framed_subject_over_low_poster_on_first_frame_and_cut(self) -> None:
+        cal = Eye2LaserCalibration(cast_mode="solo", shooter_side="auto")
+        tr = Eye2LaserTracker(1280, 720, fps=30.0, calibration=cal, shooter_side="auto")
+        poster = _make_face(240, 470, 0, 0)
+        speaker = _make_face(800, 235, 30, 0)
+        first = tr.update(0, self.frame, [poster, speaker])
+        self.assertEqual(first.shooter_cx, speaker.cx)
+        cut = tr.update(1, 255 - self.frame, [poster, _make_face(470, 290, 30, 0)])
+        self.assertTrue(cut.is_scene_cut)
+        self.assertEqual(cut.shooter_cx, 470)
+        self.assertEqual(tr._select_shooter_and_targets([poster], "solo")[0], poster)
+
     def test_blink_hold_prevents_downward_pitch_spike(self) -> None:
         tr = Eye2LaserTracker(1280, 720, fps=30.0, shooter_side="left")
         d0 = tr.update(0, self.frame, [_make_face(415.0, 330.0, 32.0, 6.0, is_blink=False), self.target])
@@ -76,6 +106,27 @@ class TestEye2LaserTrackerAndPipeline(unittest.TestCase):
         d1 = tr.update(1, self.frame, [_make_face(415.0, 330.0, 32.0, -38.0, is_blink=True), self.target])
         self.assertTrue(d1.is_blink)
         self.assertAlmostEqual(d1.pitch_deg, d0.pitch_deg, delta=0.5)
+
+    def test_blink_on_first_detection_does_not_drift_to_zero(self) -> None:
+        for start in (0, 1):
+            tr = Eye2LaserTracker(1280, 720, fps=30.0, calibration=Eye2LaserCalibration(cast_mode="solo"))
+            if start:
+                tr.update(0, self.frame, [])
+            for i in range(start, start + 6):
+                face = _make_face(420, 300, 8, -35 if i == start else -10, is_blink=True)
+                decision = tr.update(i, self.frame, [face])
+                self.assertAlmostEqual(decision.pitch_deg, -35)
+
+    def test_stationary_panelists_keep_their_targets_across_the_poster_window(self) -> None:
+        cal = Eye2LaserCalibration(cast_mode="multi", shooter_side="auto")
+        tr = Eye2LaserTracker(1280, 720, fps=30.0, calibration=cal)
+        faces = [_make_face(x, 270, yaw, 0) for x, yaw in [(240, -45), (450, 0), (940, 30)]]
+        for i in range(20):
+            decision = tr.update(i, self.frame, faces)
+            self.assertTrue(decision.valid)
+            self.assertEqual(decision.shooter_cx, 450)
+            self.assertEqual(decision.target_cx, 240)
+            self.assertEqual(len(decision.extra_targets), 1)
 
     def test_fast_saccade_releases_camera_immediately(self) -> None:
         tr = Eye2LaserTracker(1280, 720, fps=30.0, shooter_side="left", calibration=Eye2LaserCalibration(max_angle_step_deg=40.0))

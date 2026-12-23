@@ -190,18 +190,13 @@ python3 scripts/eye2laser_benchmark.py --manifest benchmark_manifest.json --work
 
 The benchmark writes JSON and Markdown summaries plus `benchmark_overview.jpg` for completed clips. Exit code 0 requires every clip to finish and pass technical QA. The benchmark never writes a visual approval. To release a clip, inspect both sheets in `jobs/benchmark/<id>/review/` and run the two delivery commands from Step 5 against that directory.
 
-**Archived v1.0.0 results.** The table uses the original tracking and automated checks. See [validation](docs/validation.md) for the current checks and rerun results.
+**2026-12-23 rerun.** All six clips passed technical QA. Five passed visual review. Approval for the speaker with glasses (03) is withheld because the beam can drift toward the glasses arm in profile.
 
-![EYE2LASER 6-clip multi-scenario benchmark overview](examples/benchmark-clips/benchmark_overview.jpg)
+The [six-clip manifest](examples/benchmark-clips/manifest.json) and [source excerpts](examples/benchmark-clips/README.md) reproduce the benchmark settings. See [validation](docs/validation.md) for the source-video rerun and [per-clip results](examples/benchmark-clips/benchmark_summary.md) for measurements. Valid frames include brief tracking holds. A missing face-hit distance appears as `N/A`.
 
-| Clip | Mode | Shooter | Frames | Valid% | Cuts | Jitter | TgtJump | HIT_FACE | CAMERA | Err(px) | RSS(MB) | ms/f | Legacy QA |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `01_red_carpet_duo` | `duo` | `left` | 360 | 100.0% | 0 | 0 | 0 | 149 | 74 | 81.8 | 282.5 | 142.8 | PASS |
-| `02_solo_monologue` | `solo` | `left` | 240 | 100.0% | 0 | 0 | 0 | 0 | 240 | 0.0 | 293.6 | 110.1 | PASS |
-| `03_glasses_speaker` | `solo` | `left` | 240 | 95.0% | 0 | 0 | 0 | 0 | 0 | 0.0 | 296.4 | 120.4 | PASS |
-| `04_right_shooter_duo` | `duo` | `right` | 240 | 98.3% | 0 | 0 | 0 | 0 | 153 | 0.0 | 327.7 | 112.2 | PASS |
-| `05_multicut_interview` | `solo` | `auto` | 241 | 99.6% | 1 | 0 | 0 | 0 | 95 | 0.0 | 365.1 | 102.2 | PASS |
-| `06_panel_multi` | `multi` | `auto` | 240 | 86.7% | 1 | 0 | 0 | 97 | 54 | 80.5 | 395.3 | 121.6 | PASS |
+![Archived v1.0.0 benchmark overview](examples/benchmark-clips/benchmark_overview.jpg)
+
+*The overview image shows the original v1.0.0 renders. The linked results use newly encoded source excerpts.*
 
 ## Architecture, pupil precision, and memory efficiency
 

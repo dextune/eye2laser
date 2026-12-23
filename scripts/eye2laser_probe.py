@@ -123,10 +123,10 @@ def probe_video(input_video: Path, out_dir: Path, num_samples: int = 24) -> Dict
     right_radii: List[float] = []
     left_areas: List[float] = []
     right_areas: List[float] = []
-    right_boxes: List[Tuple[float, float, float, float]] = []
-    left_boxes: List[Tuple[float, float, float, float]] = []
-    skin_right_boxes: List[Tuple[float, float, float, float]] = []
-    skin_left_boxes: List[Tuple[float, float, float, float]] = []
+    right_boxes: Dict[int, Tuple[float, float, float, float]] = {}
+    left_boxes: Dict[int, Tuple[float, float, float, float]] = {}
+    skin_right_boxes: Dict[int, Tuple[float, float, float, float]] = {}
+    skin_left_boxes: Dict[int, Tuple[float, float, float, float]] = {}
     face_counts: List[int] = []
     center_solo_hits = 0
     sampled_records: List[Dict[str, Any]] = []
@@ -151,7 +151,8 @@ def probe_video(input_video: Path, out_dir: Path, num_samples: int = 24) -> Dict
             if fc.cy > 0.64 * h or (fc.cy + 0.5 * fc.bh) > 0.77 * h:
                 continue
             is_corner = fc.cx < 0.30 * w or fc.cx > 0.70 * w
-            if is_corner and next_frame is not None:
+            # Keep still listeners in wide group shots, as in the tracker.
+            if is_corner and next_frame is not None and not (len(raw_faces) >= 3 and fc.cy < 0.58 * h):
                 x0 = max(0, int(fc.cx - fc.bw * 0.5))
                 y0 = max(0, int(fc.cy - fc.bh * 0.5))
                 x1 = min(w, int(fc.cx + fc.bw * 0.5))
@@ -180,22 +181,22 @@ def probe_video(input_video: Path, out_dir: Path, num_samples: int = 24) -> Dict
             left_ears.append(l_face.pupil.mean_ear)
             left_radii.append(0.5 * (l_face.pupil.left_radius_px + l_face.pupil.right_radius_px))
             left_areas.append(float(l_face.bw * l_face.bh))
-            left_boxes.append((l_face.cx, l_face.cy, l_face.bw, l_face.bh))
+            left_boxes[fidx] = (l_face.cx, l_face.cy, l_face.bw, l_face.bh)
         else:
             sb_l = _estimate_skin_target_prior(frame, "left")
             if sb_l is not None:
-                skin_left_boxes.append(sb_l)
+                skin_left_boxes[fidx] = sb_l
 
         if r_face is not None:
             right_hits += 1
             right_ears.append(r_face.pupil.mean_ear)
             right_radii.append(0.5 * (r_face.pupil.left_radius_px + r_face.pupil.right_radius_px))
             right_areas.append(float(r_face.bw * r_face.bh))
-            right_boxes.append((r_face.cx, r_face.cy, r_face.bw, r_face.bh))
+            right_boxes[fidx] = (r_face.cx, r_face.cy, r_face.bw, r_face.bh)
         else:
             sb_r = _estimate_skin_target_prior(frame, "right")
             if sb_r is not None:
-                skin_right_boxes.append(sb_r)
+                skin_right_boxes[fidx] = sb_r
 
         sampled_records.append(
             {
@@ -309,7 +310,11 @@ def probe_video(input_video: Path, out_dir: Path, num_samples: int = 24) -> Dict
     if cast_mode == "solo":
         prior_box = None
     else:
-        all_tgt_boxes = opp_det_boxes if opp_det_boxes else opp_skin_boxes
+        # Seed the opening shot without averaging positions across camera cuts.
+        first_cut = scene_cut_frames[0] if scene_cut_frames else total_frames
+        all_tgt_boxes = [box for i, box in opp_det_boxes.items() if i < first_cut]
+        if not all_tgt_boxes:
+            all_tgt_boxes = [box for i, box in opp_skin_boxes.items() if i < first_cut]
         if all_tgt_boxes:
             arr_b = np.array(all_tgt_boxes, dtype=np.float64)
             prior_box = tuple(round(float(x), 1) for x in np.median(arr_b, axis=0))

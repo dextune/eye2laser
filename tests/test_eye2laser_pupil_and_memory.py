@@ -2,15 +2,48 @@ import math
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from eye2laser_common import Eye2LaserScratchPool  # noqa: E402
-from eye2laser_gaze import _compute_vertical_ear, _fit_iris_circle_5pt, _refine_dark_pupil_subpixel  # noqa: E402
+from eye2laser_gaze import Eye2LaserGazeEstimator, _compute_vertical_ear, _fit_iris_circle_5pt, _refine_dark_pupil_subpixel  # noqa: E402
 
 
 class TestEye2LaserPupilAndMemory(unittest.TestCase):
+    @patch("eye2laser_gaze.mp.solutions.face_mesh.FaceMesh")
+    def test_crop_retry_keeps_full_frame_coordinates_and_video_state(self, mesh_factory) -> None:
+        estimator = Eye2LaserGazeEstimator.__new__(Eye2LaserGazeEstimator)
+        estimator.max_num_faces = 4
+        estimator._mesh_options = {}
+        estimator._face_mesh = Mock()
+        estimator._crop_mesh = None
+        rgb = np.zeros((90, 180, 3), dtype=np.uint8)
+        miss = SimpleNamespace(multi_face_landmarks=None)
+        face = SimpleNamespace(landmark=[SimpleNamespace(x=0.5, y=0.25)] * 478)
+        face.landmark[33] = SimpleNamespace(x=0.4, y=0.25)
+        face.landmark[263] = SimpleNamespace(x=0.6, y=0.25)
+        hit = SimpleNamespace(multi_face_landmarks=[face])
+        estimator._face_mesh.process.side_effect = [hit, miss, miss, miss]
+        mesh_factory.return_value.process.side_effect = [hit, miss, hit, hit, miss, miss, miss]
+
+        np.testing.assert_allclose(estimator._landmarks(rgb)[0][0], [90, 22.5])
+        mesh_factory.assert_not_called()
+        np.testing.assert_allclose(estimator._landmarks(rgb)[0][0], [90, 22.5])
+        np.testing.assert_allclose([p[0] for p in estimator._landmarks(rgb)], [[45, 30], [135, 30]])
+        self.assertEqual(estimator._landmarks(rgb), [])
+        mesh_factory.assert_called_once_with(static_image_mode=True)
+        self.assertEqual(estimator._face_mesh.process.call_count, 4)
+        face.landmark[263] = SimpleNamespace(x=0.52, y=0.25)
+        estimator._face_mesh.process.side_effect = [miss, hit]
+        mesh_factory.return_value.process.side_effect = [hit]
+        self.assertEqual(estimator._landmarks(rgb), [])
+        self.assertEqual(len(estimator._landmarks(rgb)), 1)
+        estimator.close()
+        mesh_factory.return_value.close.assert_called_once()
+
     def test_subpixel_pupil_rejects_corneal_purkinje_glint(self) -> None:
         """A bright corneal reflection next to a dark off-center pupil must not pull centroid toward the glint."""
         img = np.full((60, 60, 3), 185, dtype=np.uint8)

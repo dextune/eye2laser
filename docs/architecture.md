@@ -21,13 +21,16 @@ scripts/
 ## 2. Core Engineering Subsystems
 
 ### Sub-Pixel Pupil & MobileGaze Fusion (`eye2laser_gaze.py`)
+- Start with full-frame FaceMesh. On a complete miss in landscape video, retry the center square. The four-face probe and multi-person runner can also check two smaller windows when the center is empty. The retries use one lazily created static mesh. Landmarks return to frame coordinates before pupil refinement, leaving the video tracker's history intact. A single face found only by the retry is rejected when one eye spans less than half the width of the other. The test uses the eye corners and applies only to these new detections.
 - Fits a 5-point algebraic Kåsa iris circle to MediaPipe iris landmarks (`468..472`, `473..477`).
 - Masks the brightest 12% corneal Purkinje specular glints (and eyeglass reflections) inside the iris disc before refining the dark-pupil centroid.
 - Fuses roll-leveled anatomical eyeball micro-deflection with pretrained `mobileone_s0_gaze.onnx` inference.
-- Vertical 6-point EAR (`< blink_ear_threshold`) freezes pre-blink angles across eyelid closure to eliminate downward pitch dips.
+- A blink holds the last angles in the shot. When the first detection is a blink, its measured angles initialize the hold.
 
 ### Multi-Cast, Profile & Scene-Cut Tracking (`eye2laser_probe.py`, `eye2laser_track.py`)
 - Classifies footage into `solo`, `duo`, or `multi` (`max_num_faces=4`) while filtering static/bottom-edge poster faces (`cy > 0.64 * h` or `cy + 0.5 * bh > 0.77 * h`, plus next-frame corner `absdiff < 0.9`).
+- In automatic solo selection the tracker prefers a face within the probe's framing limits when several faces compete. With three or more faces, stillness alone does not exclude listeners in the upper 58% of the picture. The lower-edge poster filter still applies.
+- The probe computes initial target coordinates from the opening shot. It uses samples from the entire clip to estimate the cast.
 - The probe stores the selected side and cast mode in its calibration. The runner applies explicit CLI overrides first, then the JSON values. For a missing or automatic cast mode it infers `duo` from a target prior and `solo` otherwise.
 - A missing shooter can reuse the previous detection for five frames. Further misses become invalid `TRACKING LOST` frames. They count against coverage. Target tracking has its own fallback path.
 - Detects hard camera cuts (`scene_cuts_detected`, `is_scene_cut`) to reset optical flow and smoothing states cleanly across shot transitions without jitter penalties.

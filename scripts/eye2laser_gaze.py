@@ -370,13 +370,14 @@ class Eye2LaserGazeEstimator:
         self._inv_255_std = (1.0 / (255.0 * _IMAGENET_STD)).astype(np.float32)
         self._neg_mean_div_std = (-_IMAGENET_MEAN / _IMAGENET_STD).astype(np.float32)
 
-        self._face_mesh = mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=static_image_mode,
+        self._mesh_options = dict(
             max_num_faces=self.max_num_faces,
             refine_landmarks=True,
             min_detection_confidence=min_detection_confidence,
             min_tracking_confidence=0.35,
         )
+        self._face_mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=static_image_mode, **self._mesh_options)
+        self._crop_mesh = None
         self._rgb_frame_buf: Optional[np.ndarray] = None
 
     def _create_ort_session(self, path: Path) -> ort.InferenceSession:
@@ -496,23 +497,52 @@ class Eye2LaserGazeEstimator:
         """Run batched MobileGaze ONNX using pre-allocated (max_num_faces, 3, 448, 448) buffer."""
         return [(y, p, c) for y, p, c, _ in self._predict_neural_gaze_batch_with_spectrum(face_crops)]
 
+    def _landmarks(self, rgb: np.ndarray) -> List[np.ndarray]:
+        """Return frame-space landmarks. Retry wide shots only on a complete miss."""
+        h, w = rgb.shape[:2]
+
+        def scan(mesh, x, y, width, height):
+            faces = mesh.process(rgb[y:y + height, x:x + width]).multi_face_landmarks or []
+            return [
+                np.array([(x + lm.x * width, y + lm.y * height) for lm in face.landmark], dtype=np.float32)
+                for face in faces
+            ]
+
+        points = scan(self._face_mesh, 0, 0, w, h)
+        if points or w <= h:
+            return points
+
+        # Never feed a crop into the video tracker. Its next frame uses full-frame coordinates.
+        if self._crop_mesh is None:
+            self._crop_mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, **self._mesh_options)
+        points = scan(self._crop_mesh, (w - h) // 2, 0, h, h)
+        if not points and self.max_num_faces > 2:
+            # Two disjoint windows for distant groups, one centered in each half.
+            size = min(w // 3, h)
+            for cx in (w // 4, 3 * w // 4):
+                points.extend(scan(self._crop_mesh, cx - size // 2, (h - size) // 2, size, size))
+        if len(points) == 1:
+            # A lone crop-only profile can put a pupil on the glasses arm.
+            # Require two comparable eye spans before acquiring a new shooter.
+            pts = points[0]
+            left = np.linalg.norm(pts[33] - pts[133])
+            right = np.linalg.norm(pts[362] - pts[263])
+            if min(left, right) < 0.5 * max(left, right):
+                return []
+        return points[:self.max_num_faces]
+
     def detect_faces(self, frame_bgr: np.ndarray) -> List[Eye2LaserFaceSample]:
         h, w = frame_bgr.shape[:2]
         if self._rgb_frame_buf is None or self._rgb_frame_buf.shape != frame_bgr.shape:
             self._rgb_frame_buf = np.empty_like(frame_bgr)
         cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB, dst=self._rgb_frame_buf)
 
-        res = self._face_mesh.process(self._rgb_frame_buf)
-        if not res.multi_face_landmarks:
-            return []
-
         blink_thresh = self.calibration.blink_ear_threshold
         micro_gain = self.calibration.iris_micro_gain
         pending = []
         face_crops: List[np.ndarray] = []
 
-        for fl in res.multi_face_landmarks[: self.max_num_faces]:
-            pts = np.array([(lm.x * w, lm.y * h) for lm in fl.landmark], dtype=np.float32)
+        for pts in self._landmarks(self._rgb_frame_buf):
             x0, y0 = float(pts[:, 0].min()), float(pts[:, 1].min())
             x1, y1 = float(pts[:, 0].max()), float(pts[:, 1].max())
             bw = max(x1 - x0, 2.0)
@@ -654,6 +684,9 @@ class Eye2LaserGazeEstimator:
         return samples
 
     def close(self) -> None:
+        if self._crop_mesh is not None:
+            self._crop_mesh.close()
+            self._crop_mesh = None
         if self._face_mesh is not None:
             self._face_mesh.close()
             self._face_mesh = None

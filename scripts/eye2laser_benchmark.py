@@ -161,10 +161,11 @@ def _extract_representative_row(
     valid_pct = float(qa_report.get("valid_frame_ratio", 0.0)) * 100.0
     jit = int(qa_report.get("jitter_audit", {}).get("events_count", 0))
     cuts = int(qa_report.get("scene_cut_resets_count", 0))
-    hit_err = float(qa_report.get("hit_face_focus_error", {}).get("mean_px", 0.0))
+    hit_err = qa_report["hit_face_focus_error"]["mean_px"]
+    error_text = f"{hit_err:.1f}px" if hit_err is not None else "N/A"
     hdr_txt = (
         f"{clip_id} | mode={cast_mode} shooter={shooter} | valid={valid_pct:.1f}% | "
-        f"jitter={jit} cuts={cuts} | HIT_err={hit_err:.1f}px"
+        f"jitter={jit} cuts={cuts} | HIT_err={error_text}"
     )
     cv2.putText(hdr, hdr_txt, (14, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (235, 242, 250), 1, cv2.LINE_AA)
     return np.vstack([hdr, row_body])
@@ -199,6 +200,8 @@ def _format_markdown_table(results: List[Dict[str, Any]]) -> str:
             continue
         sd = r.get("state_distribution", {})
         gate_s = "PASS" if r.get("qa_passed") else "FAIL"
+        hit_err = r.get("hit_face_mean_err_px")
+        error_text = f"{hit_err:.1f}" if hit_err is not None else "N/A"
         lines.append(
             f"| {r['clip_id']} "
             f"| {r.get('cast_mode', '?')} "
@@ -210,7 +213,7 @@ def _format_markdown_table(results: List[Dict[str, Any]]) -> str:
             f"| {r.get('target_jumps_count', 0)} "
             f"| {sd.get('HIT_FACE', 0)} "
             f"| {sd.get('CAMERA', 0)} "
-            f"| {r.get('hit_face_mean_err_px', 0.0):.1f} "
+            f"| {error_text} "
             f"| {r.get('rss_peak_mb', 0.0):.1f} "
             f"| {r.get('ms_per_frame', 0.0):.1f} "
             f"| {gate_s} |"
@@ -329,8 +332,8 @@ def run_benchmark(
                 "state_distribution": qa_rep.get("state_distribution", {}),
                 "jitter_events_count": int(qa_rep.get("jitter_audit", {}).get("events_count", 0)),
                 "target_jumps_count": int(qa_rep.get("target_jump_audit", {}).get("events_count", 0)),
-                "hit_face_mean_err_px": float(qa_rep.get("hit_face_focus_error", {}).get("mean_px", 0.0)),
-                "hit_face_p95_err_px": float(qa_rep.get("hit_face_focus_error", {}).get("p95_px", 0.0)),
+                "hit_face_mean_err_px": qa_rep["hit_face_focus_error"]["mean_px"],
+                "hit_face_p95_err_px": qa_rep["hit_face_focus_error"]["p95_px"],
                 "mean_subpixel_shift_px": float(qa_rep.get("pupil_precision", {}).get("mean_subpixel_shift_px", 0.0)),
                 "blink_hold_frames": int(qa_rep.get("pupil_precision", {}).get("blink_hold_frames", 0)),
                 "rss_peak_mb": float(mem.get("rss_peak_mb", 0.0) or 0.0),

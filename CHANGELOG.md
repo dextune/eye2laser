@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Recover faces after full-frame misses in wide shots and keep stationary panelists in group shots.
+- Prefer the framed speaker over a low poster in automatic solo mode. Initialize blink hold on the first detection and estimate the initial target from the opening shot.
+- Include first detections and scene cuts in the focus strip. Show the actual endpoint when no target exists.
 - Preserve all video frames when audio ends early. Validate decoded frame counts and silent inputs.
 - Honor probe and calibration settings unless the caller overrides them. Respect empty HUD layouts.
 - Stream optional telemetry to disk and skip its construction when disabled.
@@ -15,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Automation changes
 
+- Report missing face-hit distances as JSON `null` and display `N/A` when there are no face hits. See the [six-clip rerun](docs/validation.md) and [input manifest](examples/benchmark-clips/manifest.json).
 - Use `qa_passed_clips`, `qa_passed` and `qa_errors` for benchmark results. Move `--reviewer` to the separate delivery command.
 - QA checks now use `coverage_ok` and `audio_matches_input`. Regenerate old QA reports and approvals before delivery.
 

@@ -13,10 +13,20 @@ from eye2laser_benchmark import _format_markdown_table, _load_manifest_clips, ma
 from eye2laser_calibrate import diagnose_and_propose  # noqa: E402
 from eye2laser_common import STATE_CAMERA, STATE_PASSING, Eye2LaserCalibration  # noqa: E402
 from eye2laser_probe import _detect_scene_cuts  # noqa: E402
-from eye2laser_review import run_qa_audit  # noqa: E402
+from eye2laser_review import _select_focus_frames, run_qa_audit  # noqa: E402
 
 
 class TestEye2LaserMultiClipOrchestrator(unittest.TestCase):
+    def test_focus_shows_acquisition_and_cuts_without_scoring_a_gap_as_motion(self) -> None:
+        rows = [
+            {"frame_idx": i, "yaw_deg": 0 if i < 12 else 70, "pitch_deg": 0, "is_scene_cut": i == 18}
+            for i in range(24) if i != 11
+        ]
+        reasons = dict(_select_focus_frames(rows))
+        self.assertEqual(reasons[0], "first_valid")
+        self.assertEqual(reasons[18], "scene_cut")
+        self.assertFalse(reasons.get(12, "").startswith("saccade"))
+
     def test_solo_mode_zeroing_bounded_plus_minus_4_deg(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             job = Path(td)
@@ -154,6 +164,8 @@ class TestEye2LaserMultiClipOrchestrator(unittest.TestCase):
             self.assertEqual(rep["target_jump_audit"]["events_count"], 0)
             self.assertTrue(rep["checks"]["jitter_events_zero"])
             self.assertTrue(rep["checks"]["target_jumps_zero"])
+            self.assertIsNone(rep["hit_face_focus_error"]["mean_px"])
+            self.assertIsNone(rep["hit_face_focus_error"]["p95_px"])
 
     def test_probe_detects_synthetic_scene_cut(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -199,6 +211,8 @@ class TestEye2LaserMultiClipOrchestrator(unittest.TestCase):
                 ]
             )
             self.assertIn("| c1 | duo | right | 120 | 99.0% | 1 | 0 | 0 | 45 | 30 | 18.4 | 240.2 | 38.5 | PASS |", md)
+            no_hits = _format_markdown_table([{"clip_id": "solo", "status": "ok", "hit_face_mean_err_px": None}])
+            self.assertIn("| N/A |", no_hits)
 
     def test_benchmark_exit_requires_all_clips_and_qa_checks(self) -> None:
         for completed, passed, expected in ((2, 2, 0), (2, 0, 1), (2, 1, 1), (1, 1, 1), (0, 0, 1)):

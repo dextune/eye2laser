@@ -400,6 +400,11 @@ class Eye2LaserTracker:
             return None, [f0]
 
         if side_cfg == "auto":
+            if cfg_cast_mode == "solo":
+                # Match the probe's framing preference before motion history can rule out posters.
+                framed = [f for f in ordered if f.cy <= self.img_h * 0.64 and f.cy + 0.5 * f.bh <= self.img_h * 0.77]
+                ordered = framed or ordered
+
             def _score_face(f: Any) -> float:
                 bw = float(getattr(f, "bw", 80.0))
                 bh = float(getattr(f, "bh", 100.0))
@@ -655,7 +660,8 @@ class Eye2LaserTracker:
                     pos_std = math.hypot(float(np.std(xs)), float(np.std(ys)))
                     mean_mad = float(np.mean(ms))
                     if cy < self.img_h * 0.58:
-                        if len(hist) >= 10 and pos_std < 0.45 and mean_mad < 0.60:
+                        # Still panelists can have sub-pixel motion in a wide group shot.
+                        if len(faces) < 3 and len(hist) >= 10 and pos_std < 0.45 and mean_mad < 0.60:
                             continue
                     else:
                         if pos_std < 0.60 and mean_mad < 0.85:
@@ -905,7 +911,8 @@ class Eye2LaserTracker:
         glint_ratio = clamp(float(getattr(pupil_info, "glint_ratio", 0.0)) if pupil_info is not None else 0.0, 0.0, 1.0)
 
         # Blink-hold stabilization: prevent downward eyelid closure from causing pitch dips
-        if is_blink and frame_idx > 0 and not is_scene_cut:
+        hold_blink = is_blink and self._prev_smooth_yaw is not None
+        if hold_blink:
             raw_yaw = self._held_yaw
             raw_pitch = self._held_pitch
         else:
@@ -924,7 +931,7 @@ class Eye2LaserTracker:
         self._prev_smooth_yaw = smooth_yaw
         self._prev_smooth_pitch = smooth_pitch
 
-        if not is_blink or is_scene_cut:
+        if not hold_blink:
             self._held_yaw = smooth_yaw
             self._held_pitch = smooth_pitch
 

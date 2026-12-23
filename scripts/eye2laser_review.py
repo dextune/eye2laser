@@ -63,6 +63,15 @@ def _select_focus_frames(frames: List[Dict[str, Any]]) -> List[Tuple[int, str]]:
     selected: List[Tuple[int, str]] = []
     seen = set()
 
+    # Check subject selection at the start and after cuts, even when the state is unchanged.
+    for row in frames:
+        if not selected or row.get("is_scene_cut"):
+            fidx = int(row["frame_idx"])
+            selected.append((fidx, "scene_cut" if row.get("is_scene_cut") else "first_valid"))
+            seen.add(fidx)
+            if len(selected) == 4:
+                break
+
     # 1. Distinct state transitions
     for i in range(1, len(frames)):
         prev_st = str(frames[i - 1].get("state"))
@@ -76,7 +85,7 @@ def _select_focus_frames(frames: List[Dict[str, Any]]) -> List[Tuple[int, str]]:
     # 2. Peak angular velocity frames (excluding scene-cut resets)
     deltas: List[Tuple[float, int]] = []
     for i in range(1, len(frames)):
-        if frames[i].get("is_scene_cut", False):
+        if frames[i].get("is_scene_cut") or frames[i]["frame_idx"] != frames[i - 1]["frame_idx"] + 1:
             continue
         dy = abs(float(frames[i]["yaw_deg"]) - float(frames[i - 1]["yaw_deg"]))
         dp = abs(float(frames[i]["pitch_deg"]) - float(frames[i - 1]["pitch_deg"]))
@@ -226,7 +235,8 @@ def run_qa_audit(
         li = r.get("left_iris", [fw * 0.3, fh * 0.4])
         ri = r.get("right_iris", [fw * 0.36, fh * 0.4])
         ep = r.get("end_pt", [fw * 0.5, fh * 0.4])
-        tcx, tcy = float(r.get("target_cx", fw * 0.68)), float(r.get("target_cy", fh * 0.36))
+        has_target = r.get("target_source") != "none"
+        tcx, tcy = (float(r["target_cx"]), float(r["target_cy"])) if has_target else ep
 
         # Col 1: Zoomed eyes (480x220)
         mx, my = 0.5 * (li[0] + ri[0]), 0.5 * (li[1] + ri[1])
@@ -237,30 +247,32 @@ def run_qa_audit(
         rx_c = int(0.5 * (ep[0] + tcx))
         ry_c = int(0.5 * (ep[1] + tcy))
         half_w = max(160, int(abs(ep[0] - tcx) * 0.68) + 75)
-        half_h = int(round(half_w * (220.0 / 480.0)))
+        half_h = max(int(round(half_w * (220.0 / 480.0))), int(abs(ep[1] - tcy) * 0.5) + 32)
         tx0, ty0, tx1, ty1 = clamp_roi(rx_c - half_w, ry_c - half_h, rx_c + half_w, ry_c + half_h, fw, fh)
         roi_view = frm[ty0:ty1, tx0:tx1].copy() if (tx1 > tx0 and ty1 > ty0) else np.zeros((220, 480, 3), dtype=np.uint8)
         if roi_view.size > 0 and (tx1 > tx0 and ty1 > ty0):
             ep_p = (int(ep[0] - tx0), int(ep[1] - ty0))
-            tg_p = (int(tcx - tx0), int(tcy - ty0))
-            cv2.line(roi_view, ep_p, tg_p, (40, 230, 255), 1, cv2.LINE_AA)
+            if has_target:
+                tg_p = (int(tcx - tx0), int(tcy - ty0))
+                cv2.line(roi_view, ep_p, tg_p, (40, 230, 255), 1, cv2.LINE_AA)
+                cv2.drawMarker(roi_view, tg_p, (80, 240, 110), cv2.MARKER_DIAMOND, 14, 2, cv2.LINE_AA)
             cv2.drawMarker(roi_view, ep_p, (60, 140, 255), cv2.MARKER_TILTED_CROSS, 14, 2, cv2.LINE_AA)
-            cv2.drawMarker(roi_view, tg_p, (80, 240, 110), cv2.MARKER_DIAMOND, 14, 2, cv2.LINE_AA)
             roi_zoom = cv2.resize(roi_view, (480, 220), interpolation=cv2.INTER_AREA)
         else:
             roi_zoom = np.zeros((220, 480, 3), dtype=np.uint8)
 
         # Col 3: Numeric & sub-pixel diagnostic card (480x220)
         card = np.full((220, 480, 3), (18, 21, 28), dtype=np.uint8)
-        err_px = math.hypot(ep[0] - tcx, ep[1] - tcy)
+        distance = f"{math.hypot(ep[0] - tcx, ep[1] - tcy):.1f} px" if has_target else "N/A"
+        target = f"[{tcx:.1f}, {tcy:.1f}]" if has_target else "none"
         lines = [
             (f"f#{fidx:03d} t={r.get('time_s', 0.0):.2f}s [{r.get('state', '?')}]", (110, 235, 145) if r.get("is_hit") else (120, 215, 250)),
             (f"trigger: {reason}", (195, 205, 220)),
             (f"yaw: {r.get('yaw_deg', 0.0):+.2f} deg | pitch: {r.get('pitch_deg', 0.0):+.2f} deg", (230, 236, 245)),
             (f"EAR: {r.get('mean_ear', 0.30):.3f} | blink_hold: {r.get('is_blink', False)}", (210, 220, 235)),
             (f"subpixel_pupil_shift: {r.get('subpixel_shift_px', 0.0):.2f} px | tgt_src: {r.get('target_source', '?')}", (175, 225, 195)),
-            (f"is_hit: {r.get('is_hit', False)} | end<->target: {err_px:.1f} px", (105, 210, 255)),
-            (f"end_pt: [{ep[0]:.1f}, {ep[1]:.1f}] | target: [{tcx:.1f}, {tcy:.1f}]", (175, 185, 200)),
+            (f"is_hit: {r.get('is_hit', False)} | end<->target: {distance}", (105, 210, 255)),
+            (f"end_pt: [{ep[0]:.1f}, {ep[1]:.1f}] | target: {target}", (175, 185, 200)),
         ]
         for li_idx, (txt, col) in enumerate(lines):
             cv2.putText(card, txt, (16, 28 + li_idx * 27), cv2.FONT_HERSHEY_SIMPLEX, 0.44, col, 1, cv2.LINE_AA)
@@ -316,10 +328,10 @@ def run_qa_audit(
         },
         "hit_face_focus_error": {
             "count": len(hit_errs),
-            "mean_px": round(float(np.mean(hit_errs)), 2) if hit_errs else 0.0,
-            "median_px": round(float(np.median(hit_errs)), 2) if hit_errs else 0.0,
-            "p95_px": round(float(np.percentile(hit_errs, 95)), 2) if hit_errs else 0.0,
-            "max_px": round(float(np.max(hit_errs)), 2) if hit_errs else 0.0,
+            "mean_px": round(float(np.mean(hit_errs)), 2) if hit_errs else None,
+            "median_px": round(float(np.median(hit_errs)), 2) if hit_errs else None,
+            "p95_px": round(float(np.percentile(hit_errs, 95)), 2) if hit_errs else None,
+            "max_px": round(float(np.max(hit_errs)), 2) if hit_errs else None,
         },
         "memory_and_runtime": meta.get("memory_and_runtime", {}),
         "ffprobe": media_info,
@@ -353,7 +365,10 @@ def main() -> int:
     print(f"Pupil sub-px:  mean_shift={pp['mean_subpixel_shift_px']}px (p95={pp['p95_subpixel_shift_px']}px) | blink_holds={pp['blink_hold_frames']}")
     print(f"Jitter (>15°): {rep['jitter_audit']['events_count']} events (max dyaw={rep['jitter_audit']['max_dyaw_deg']}°, max dpitch={rep['jitter_audit']['max_dpitch_deg']}°)")
     print(f"Target jumps:  {rep['target_jump_audit']['events_count']} events")
-    print(f"HIT_FACE err:  mean={hf['mean_px']}px | median={hf['median_px']}px | p95={hf['p95_px']}px | max={hf['max_px']}px (n={hf['count']})")
+    if hf["count"]:
+        print(f"HIT_FACE err:  mean={hf['mean_px']}px | median={hf['median_px']}px | p95={hf['p95_px']}px | max={hf['max_px']}px (n={hf['count']})")
+    else:
+        print("HIT_FACE err:  N/A (n=0)")
     if mem:
         print(f"Memory/Speed:  RSS_peak={mem.get('rss_peak_mb')}MB (steady_delta={mem.get('rss_steady_delta_mb')}MB) | py_heap_peak={mem.get('python_heap_peak_mb')}MB | {mem.get('ms_per_frame')}ms/f")
     print(f"Checks:        {rep['checks']}")

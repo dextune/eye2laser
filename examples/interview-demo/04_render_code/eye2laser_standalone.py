@@ -913,13 +913,14 @@ class Eye2LaserGazeEstimator:
         self._inv_255_std = (1.0 / (255.0 * _IMAGENET_STD)).astype(np.float32)
         self._neg_mean_div_std = (-_IMAGENET_MEAN / _IMAGENET_STD).astype(np.float32)
 
-        self._face_mesh = mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=static_image_mode,
+        self._mesh_options = dict(
             max_num_faces=self.max_num_faces,
             refine_landmarks=True,
             min_detection_confidence=min_detection_confidence,
             min_tracking_confidence=0.35,
         )
+        self._face_mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=static_image_mode, **self._mesh_options)
+        self._crop_mesh = None
         self._rgb_frame_buf: Optional[np.ndarray] = None
 
     def _create_ort_session(self, path: Path) -> ort.InferenceSession:
@@ -1039,23 +1040,52 @@ class Eye2LaserGazeEstimator:
         """Run batched MobileGaze ONNX using pre-allocated (max_num_faces, 3, 448, 448) buffer."""
         return [(y, p, c) for y, p, c, _ in self._predict_neural_gaze_batch_with_spectrum(face_crops)]
 
+    def _landmarks(self, rgb: np.ndarray) -> List[np.ndarray]:
+        """Return frame-space landmarks. Retry wide shots only on a complete miss."""
+        h, w = rgb.shape[:2]
+
+        def scan(mesh, x, y, width, height):
+            faces = mesh.process(rgb[y:y + height, x:x + width]).multi_face_landmarks or []
+            return [
+                np.array([(x + lm.x * width, y + lm.y * height) for lm in face.landmark], dtype=np.float32)
+                for face in faces
+            ]
+
+        points = scan(self._face_mesh, 0, 0, w, h)
+        if points or w <= h:
+            return points
+
+        # Never feed a crop into the video tracker. Its next frame uses full-frame coordinates.
+        if self._crop_mesh is None:
+            self._crop_mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, **self._mesh_options)
+        points = scan(self._crop_mesh, (w - h) // 2, 0, h, h)
+        if not points and self.max_num_faces > 2:
+            # Two disjoint windows for distant groups, one centered in each half.
+            size = min(w // 3, h)
+            for cx in (w // 4, 3 * w // 4):
+                points.extend(scan(self._crop_mesh, cx - size // 2, (h - size) // 2, size, size))
+        if len(points) == 1:
+            # A lone crop-only profile can put a pupil on the glasses arm.
+            # Require two comparable eye spans before acquiring a new shooter.
+            pts = points[0]
+            left = np.linalg.norm(pts[33] - pts[133])
+            right = np.linalg.norm(pts[362] - pts[263])
+            if min(left, right) < 0.5 * max(left, right):
+                return []
+        return points[:self.max_num_faces]
+
     def detect_faces(self, frame_bgr: np.ndarray) -> List[Eye2LaserFaceSample]:
         h, w = frame_bgr.shape[:2]
         if self._rgb_frame_buf is None or self._rgb_frame_buf.shape != frame_bgr.shape:
             self._rgb_frame_buf = np.empty_like(frame_bgr)
         cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB, dst=self._rgb_frame_buf)
 
-        res = self._face_mesh.process(self._rgb_frame_buf)
-        if not res.multi_face_landmarks:
-            return []
-
         blink_thresh = self.calibration.blink_ear_threshold
         micro_gain = self.calibration.iris_micro_gain
         pending = []
         face_crops: List[np.ndarray] = []
 
-        for fl in res.multi_face_landmarks[: self.max_num_faces]:
-            pts = np.array([(lm.x * w, lm.y * h) for lm in fl.landmark], dtype=np.float32)
+        for pts in self._landmarks(self._rgb_frame_buf):
             x0, y0 = float(pts[:, 0].min()), float(pts[:, 1].min())
             x1, y1 = float(pts[:, 0].max()), float(pts[:, 1].max())
             bw = max(x1 - x0, 2.0)
@@ -1197,6 +1227,9 @@ class Eye2LaserGazeEstimator:
         return samples
 
     def close(self) -> None:
+        if self._crop_mesh is not None:
+            self._crop_mesh.close()
+            self._crop_mesh = None
         if self._face_mesh is not None:
             self._face_mesh.close()
             self._face_mesh = None
@@ -1580,6 +1613,11 @@ class Eye2LaserTracker:
             return None, [f0]
 
         if side_cfg == "auto":
+            if cfg_cast_mode == "solo":
+                # Match the probe's framing preference before motion history can rule out posters.
+                framed = [f for f in ordered if f.cy <= self.img_h * 0.64 and f.cy + 0.5 * f.bh <= self.img_h * 0.77]
+                ordered = framed or ordered
+
             def _score_face(f: Any) -> float:
                 bw = float(getattr(f, "bw", 80.0))
                 bh = float(getattr(f, "bh", 100.0))
@@ -1835,7 +1873,8 @@ class Eye2LaserTracker:
                     pos_std = math.hypot(float(np.std(xs)), float(np.std(ys)))
                     mean_mad = float(np.mean(ms))
                     if cy < self.img_h * 0.58:
-                        if len(hist) >= 10 and pos_std < 0.45 and mean_mad < 0.60:
+                        # Still panelists can have sub-pixel motion in a wide group shot.
+                        if len(faces) < 3 and len(hist) >= 10 and pos_std < 0.45 and mean_mad < 0.60:
                             continue
                     else:
                         if pos_std < 0.60 and mean_mad < 0.85:
@@ -2085,7 +2124,8 @@ class Eye2LaserTracker:
         glint_ratio = clamp(float(getattr(pupil_info, "glint_ratio", 0.0)) if pupil_info is not None else 0.0, 0.0, 1.0)
 
         # Blink-hold stabilization: prevent downward eyelid closure from causing pitch dips
-        if is_blink and frame_idx > 0 and not is_scene_cut:
+        hold_blink = is_blink and self._prev_smooth_yaw is not None
+        if hold_blink:
             raw_yaw = self._held_yaw
             raw_pitch = self._held_pitch
         else:
@@ -2104,7 +2144,7 @@ class Eye2LaserTracker:
         self._prev_smooth_yaw = smooth_yaw
         self._prev_smooth_pitch = smooth_pitch
 
-        if not is_blink or is_scene_cut:
+        if not hold_blink:
             self._held_yaw = smooth_yaw
             self._held_pitch = smooth_pitch
 

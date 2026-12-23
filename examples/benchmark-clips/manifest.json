@@ -1,0 +1,46 @@
+{
+  "clips": [
+    {
+      "id": "01_red_carpet_duo",
+      "path": "clips/01_red_carpet_duo.mp4",
+      "cast_mode": "duo",
+      "shooter": "left",
+      "source_md5": "7b43965b99cba06ddcb8b15b139775d8"
+    },
+    {
+      "id": "02_solo_monologue",
+      "path": "clips/02_solo_monologue.mp4",
+      "cast_mode": "solo",
+      "shooter": "left",
+      "source_md5": "a09ec4f9918b55c0adea732466a9b732"
+    },
+    {
+      "id": "03_glasses_speaker",
+      "path": "clips/03_glasses_speaker.mp4",
+      "cast_mode": "solo",
+      "shooter": "left",
+      "source_md5": "a429ec2cdb6c8bbe4fece94ceca69806"
+    },
+    {
+      "id": "04_right_shooter_duo",
+      "path": "clips/04_right_shooter_duo.mp4",
+      "cast_mode": "duo",
+      "shooter": "right",
+      "source_md5": "30e89601d0db3e5d660d65c079d4e32a"
+    },
+    {
+      "id": "05_multicut_interview",
+      "path": "clips/05_multicut_interview.mp4",
+      "cast_mode": "solo",
+      "shooter": "auto",
+      "source_md5": "c50eafc520b1ddc6ae2cb170e114d9d1"
+    },
+    {
+      "id": "06_panel_multi",
+      "path": "clips/06_panel_multi.mp4",
+      "cast_mode": "multi",
+      "shooter": "auto",
+      "source_md5": "dab9eb0d5dc0cc26f80c8169d5493039"
+    }
+  ]
+}
