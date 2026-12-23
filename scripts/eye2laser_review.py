@@ -18,6 +18,7 @@ import math
 import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
+from uuid import uuid4
 
 import cv2
 import numpy as np
@@ -110,21 +111,22 @@ def run_qa_audit(
     target_jump_px_limit: float = 80.0,
 ) -> Dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
+    p_rep = out_dir / "qa_report.json"
+    # A failed rerun must not leave the previous report eligible for approval.
+    p_rep.unlink(missing_ok=True)
     tele_doc = json.loads(telemetry_json.read_text(encoding="utf-8"))
     meta = tele_doc.get("meta", {}) if isinstance(tele_doc, dict) else {}
     rows: List[Dict[str, Any]] = tele_doc["frames"] if isinstance(tele_doc, dict) and "frames" in tele_doc else tele_doc
 
     total = len(rows)
+    if not total or meta.get("frames", total) != total or any(r.get("frame_idx") != i for i, r in enumerate(rows)):
+        raise ValueError("Expected non-empty telemetry with consecutive frame indices starting at zero")
     valid_rows = [r for r in rows if r.get("valid", True)]
-    occluded_frames = 0
-    for r in rows:
-        if r.get("valid", True):
-            continue
-        lbl = f"{r.get('status_label', '')} {r.get('state', '')}".upper()
-        if "PROFILE" in lbl or "OCCLUDED" in lbl:
-            occluded_frames += 1
-    valid_ratio = round(len(valid_rows) / max(total, 1), 4)
-    accounted_ratio = round((len(valid_rows) + occluded_frames) / max(total, 1), 4)
+    occluded_frames = sum(
+        1 for r in rows if not r.get("valid", True) and r.get("status_label") == "PROFILE / OCCLUDED"
+    )
+    valid_ratio = len(valid_rows) / total
+    accounted_ratio = (len(valid_rows) + occluded_frames) / total
 
     state_counts: Dict[str, int] = {st: 0 for st in ALL_EYE2LASER_STATES}
     for r in valid_rows:
@@ -165,12 +167,11 @@ def run_qa_audit(
 
     # Read required frames in a single sequential pass over rendered_video (O(1) memory)
     idx_12 = sorted({min(total - 1, max(0, int(round((k + 0.5) * total / 12.0)))) for k in range(12)})
-    while len(idx_12) < 12 and total > 0:
+    while len(idx_12) < 12:
         idx_12.append(idx_12[-1])
     focus_pairs = _select_focus_frames(valid_rows)
     focus_map = {fidx: reason for fidx, reason in focus_pairs}
     wanted = set(idx_12) | set(focus_map.keys())
-    row_by_idx = {int(r["frame_idx"]): r for r in rows}
 
     captured: Dict[int, np.ndarray] = {}
     cap = cv2.VideoCapture(str(rendered_video))
@@ -183,13 +184,15 @@ def run_qa_audit(
             captured[f_cur] = frm
         f_cur += 1
     cap.release()
+    if f_cur != total:
+        raise ValueError(f"Frame count mismatch: decoded {f_cur} video frames for {total} telemetry rows")
 
     # Build 12-frame 3x4 contact sheet (1920x1440)
     cells_12 = []
     for fidx in idx_12[:12]:
-        frm = captured.get(fidx, np.zeros((720, 1280, 3), dtype=np.uint8))
+        frm = captured[fidx]
         thumb = cv2.resize(frm, (640, 360), interpolation=cv2.INTER_AREA)
-        r = row_by_idx.get(fidx, {})
+        r = rows[fidx]
         st = str(r.get("state", "?"))
         hit_s = "HIT" if r.get("is_hit") else "MISS"
         bar_col = (60, 210, 95) if r.get("is_hit") else ((230, 195, 70) if st == "CAMERA" else (240, 165, 65))
@@ -217,9 +220,9 @@ def run_qa_audit(
     strip_rows.append(title_bar)
 
     for fidx, reason in focus_pairs:
-        frm = captured.get(fidx, np.zeros((720, 1280, 3), dtype=np.uint8))
+        frm = captured[fidx]
         fh, fw = frm.shape[:2]
-        r = row_by_idx.get(fidx, {})
+        r = rows[fidx]
         li = r.get("left_iris", [fw * 0.3, fh * 0.4])
         ri = r.get("right_iris", [fw * 0.36, fh * 0.4])
         ep = r.get("end_pt", [fw * 0.5, fh * 0.4])
@@ -272,21 +275,23 @@ def run_qa_audit(
         raise RuntimeError(f"Failed writing {p_strip}")
 
     checks = {
-        "valid_ratio_ge_0.95": (accounted_ratio >= 0.95 and valid_ratio >= 0.65),
+        "coverage_ok": accounted_ratio >= 0.95 and valid_ratio >= 0.65,
         "h264_yuv420p": media_info["video_codec"] == "h264" and media_info["pix_fmt"] == "yuv420p",
-        "audio_stream_present": bool(media_info["has_audio"]),
+        "audio_matches_input": media_info["has_audio"] == meta.get("input_has_audio", True),
         "jitter_events_zero": len(jitter_events) == 0,
         "target_jumps_zero": len(target_jumps) == 0,
     }
 
     report = {
+        "review_id": uuid4().hex,
+        "decoded_frames": f_cur,
         "video_path": str(rendered_video),
         "telemetry_path": str(telemetry_json),
         "total_frames": total,
         "valid_frames": len(valid_rows),
         "occluded_frames": occluded_frames,
-        "valid_frame_ratio": valid_ratio,
-        "accounted_ratio": accounted_ratio,
+        "valid_frame_ratio": round(valid_ratio, 4),
+        "accounted_ratio": round(accounted_ratio, 4),
         "scene_cut_resets_count": scene_cut_resets_count,
         "state_distribution": state_counts,
         "pupil_precision": {
@@ -325,7 +330,6 @@ def run_qa_audit(
         },
     }
 
-    p_rep = out_dir / "qa_report.json"
     p_rep.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return report
 

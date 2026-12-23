@@ -3,11 +3,11 @@
 
 Executes the full 5-stage agent-first loop sequentially across every clip in a
 JSON manifest:
-    probe -> pass1 -> calibrate -> pass2 -> review -> delivery (--approve & --require-approved)
+    probe -> pass1 -> calibrate -> pass2 -> review -> technical QA (visual approval remains separate)
 
 Produces:
 - `benchmark_summary.json`: structured per-clip performance, accuracy, memory,
-  state distribution, scene-cut resets, and delivery gate results.
+  state distribution, scene-cut resets, and technical QA results.
 - `benchmark_summary.md`: human-readable Markdown comparison table (also printed to stdout).
 - `benchmark_overview.jpg`: stacked horizontal row board showing
   `[Probe | Pass-2 Rendered | Zoomed Pupil]` for every benchmarked clip.
@@ -27,7 +27,7 @@ import numpy as np
 
 from eye2laser_calibrate import diagnose_and_propose
 from eye2laser_common import EYE2LASER_VERSION, clamp_roi
-from eye2laser_delivery import record_eye2laser_approval, verify_eye2laser_delivery
+from eye2laser_delivery import verify_eye2laser_delivery
 from eye2laser_probe import probe_video
 from eye2laser_review import run_qa_audit
 from eye2laser_run import run_eye2laser_pipeline
@@ -185,7 +185,7 @@ def _format_markdown_table(results: List[Dict[str, Any]]) -> str:
         "Err(px)",
         "RSS(MB)",
         "ms/f",
-        "Gate",
+        "QA",
     ]
     lines = [
         "| " + " | ".join(headers) + " |",
@@ -198,7 +198,7 @@ def _format_markdown_table(results: List[Dict[str, Any]]) -> str:
             )
             continue
         sd = r.get("state_distribution", {})
-        gate_s = "PASS" if r.get("delivery_approved") else "FAIL"
+        gate_s = "PASS" if r.get("qa_passed") else "FAIL"
         lines.append(
             f"| {r['clip_id']} "
             f"| {r.get('cast_mode', '?')} "
@@ -225,7 +225,6 @@ def run_benchmark(
     default_crf: int = 20,
     default_preset: str = "fast",
     default_max_frames: int = 0,
-    reviewer: str = "eye2laser-benchmark",
 ) -> Dict[str, Any]:
     work_dir.mkdir(parents=True, exist_ok=True)
     clips = _load_manifest_clips(manifest_path)
@@ -258,14 +257,6 @@ def run_benchmark(
             if cast_mode == "multi" and not (clip.get("shooter") or clip.get("recommended_shooter")):
                 shooter = "auto"
             probe_cal_path = Path(probe_rep["artifacts"]["initial_calibration"])
-            # Sync resolved cast_mode / shooter into probe_calibration.json before Pass-1
-            if probe_cal_path.is_file():
-                cal_doc = json.loads(probe_cal_path.read_text(encoding="utf-8"))
-                cal_doc["shooter_side"] = shooter
-                cal_doc["cast_mode"] = cast_mode
-                if cast_mode == "solo":
-                    cal_doc["target_prior_box"] = None
-                probe_cal_path.write_text(json.dumps(cal_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             probe_json_path = probe_dir / "probe.json"
             probe_sheet_path = Path(probe_rep["artifacts"]["probe_sheet"])
 
@@ -320,14 +311,8 @@ def run_benchmark(
                 out_dir=review_dir,
             )
 
-            # Stage 6: Delivery Gate (--approve & --require-approved)
-            record_eye2laser_approval(
-                review_dir,
-                reviewer=reviewer,
-                status="approved",
-                notes=f"Auto-recorded by eye2laser_benchmark for {clip_id} (mode={cast_mode}).",
-            )
-            gate_ok, gate_errs = verify_eye2laser_delivery(review_dir, require_approved=True)
+            # Only an explicit review of the sheets may produce approval.json.
+            gate_ok, gate_errs = verify_eye2laser_delivery(review_dir)
 
             mem = pass2_summary.get("memory_and_runtime", {})
             rec: Dict[str, Any] = {
@@ -353,8 +338,8 @@ def run_benchmark(
                 "ms_per_frame": float(mem.get("ms_per_frame", 0.0) or 0.0),
                 "effective_fps": float(mem.get("effective_fps", 0.0) or 0.0),
                 "checks": qa_rep.get("checks", {}),
-                "delivery_approved": bool(gate_ok),
-                "delivery_errors": gate_errs,
+                "qa_passed": gate_ok,
+                "qa_errors": gate_errs,
                 "calibration_adjustments": diag.get("adjustments_applied", []),
                 "artifacts": {
                     "probe_json": str(probe_json_path),
@@ -364,10 +349,8 @@ def run_benchmark(
                     "qa_report": str(review_dir / "qa_report.json"),
                     "qa_12frames": str(review_dir / "qa_12frames.png"),
                     "qa_focus_strip": str(review_dir / "qa_focus_strip.png"),
-                    "approval_json": str(review_dir / "approval.json"),
                 },
             }
-            results.append(rec)
 
             row_img = _extract_representative_row(
                 clip_id=clip_id,
@@ -379,9 +362,10 @@ def run_benchmark(
                 qa_report=qa_rep,
             )
             overview_rows.append(row_img)
+            results.append(rec)
             print(
                 f"[BENCHMARK DONE] {clip_id} | mode={cast_mode} shooter={shooter} | "
-                f"valid={rec['valid_frame_ratio']*100:.1f}% | gate={'PASS' if gate_ok else 'FAIL'} "
+                f"valid={rec['valid_frame_ratio']*100:.1f}% | qa={'PASS' if gate_ok else 'FAIL'} "
                 f"| ms/f={rec['ms_per_frame']:.1f} | RSS={rec['rss_peak_mb']:.1f}MB"
             )
         except Exception as exc:
@@ -402,14 +386,14 @@ def run_benchmark(
         cv2.imwrite(str(overview_path), overview_img, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
 
     ok_results = [r for r in results if r.get("status") == "ok"]
-    passed_gates = [r for r in ok_results if r.get("delivery_approved")]
+    passed_gates = [r for r in ok_results if r.get("qa_passed")]
     summary: Dict[str, Any] = {
         "eye2laser_version": EYE2LASER_VERSION,
         "manifest_path": str(manifest_path),
         "work_dir": str(work_dir),
         "total_clips": len(clips),
         "completed_clips": len(ok_results),
-        "delivery_passed_clips": len(passed_gates),
+        "qa_passed_clips": len(passed_gates),
         "artifacts": {
             "benchmark_summary_json": str(work_dir / "benchmark_summary.json"),
             "benchmark_summary_md": str(work_dir / "benchmark_summary.md"),
@@ -438,7 +422,6 @@ def main() -> int:
     parser.add_argument("--crf", type=int, default=20, help="Default x264 CRF")
     parser.add_argument("--preset", default="fast", help="Default x264 preset")
     parser.add_argument("--max-frames", type=int, default=0, help="Optional frame cap per clip (0=full clip)")
-    parser.add_argument("--reviewer", default="eye2laser-benchmark", help="Approval reviewer label")
     args = parser.parse_args()
 
     summary = run_benchmark(
@@ -448,11 +431,8 @@ def main() -> int:
         default_crf=args.crf,
         default_preset=args.preset,
         default_max_frames=args.max_frames,
-        reviewer=args.reviewer,
     )
-    if summary["completed_clips"] == summary["total_clips"] and summary["delivery_passed_clips"] == summary["total_clips"]:
-        return 0
-    return 1 if summary["completed_clips"] == 0 else 0
+    return 0 if summary["completed_clips"] == summary["qa_passed_clips"] == summary["total_clips"] else 1
 
 
 if __name__ == "__main__":

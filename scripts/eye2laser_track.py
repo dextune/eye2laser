@@ -51,49 +51,6 @@ from eye2laser_common import (
     ray_to_frame_border,
 )
 
-_DECISION_FIELDS = set(getattr(Eye2LaserFrameDecision, "__dataclass_fields__", {}).keys())
-
-
-def _reset_oe1d(f: OneEuroFilter1D) -> None:
-    if hasattr(f, "reset"):
-        f.reset()
-    else:
-        f._x_prev = None
-        f._dx_prev = 0.0
-        f._t_prev = None
-
-
-def _reset_oe2d(f: OneEuroFilter2D) -> None:
-    if hasattr(f, "reset"):
-        f.reset()
-    else:
-        _reset_oe1d(f.fx)
-        _reset_oe1d(f.fy)
-
-
-def _reset_slew(f: SlewRateLimiter) -> None:
-    if hasattr(f, "reset"):
-        f.reset()
-    else:
-        f._prev = None
-
-
-def _reset_ema(f: EMAFilter) -> None:
-    if hasattr(f, "reset"):
-        f.reset()
-    else:
-        f._val = None
-
-
-def _make_decision(**kwargs: Any) -> Eye2LaserFrameDecision:
-    """Construct Eye2LaserFrameDecision safely whether W2 fields are present or pending."""
-    core_kwargs = {k: v for k, v in kwargs.items() if k in _DECISION_FIELDS}
-    dec = Eye2LaserFrameDecision(**core_kwargs)
-    for k, v in kwargs.items():
-        if k not in _DECISION_FIELDS:
-            setattr(dec, k, v)
-    return dec
-
 
 class Eye2LaserTracker:
     """Scene-cut-aware solo/duo/multi gaze-to-target tracker with O(1) pre-allocated buffers."""
@@ -182,17 +139,17 @@ class Eye2LaserTracker:
 
     def _reset_temporal_state(self) -> None:
         """Immediately reset all temporal filters, hysteresis, and optical-flow templates."""
-        _reset_slew(self._slew_yaw)
-        _reset_slew(self._slew_pitch)
-        _reset_oe1d(self._f_yaw)
-        _reset_oe1d(self._f_pitch)
-        _reset_oe2d(self._f_left_pupil)
-        _reset_oe2d(self._f_right_pupil)
-        _reset_oe2d(self._f_tgt_center)
-        _reset_oe2d(self._f_tgt_size)
-        _reset_ema(self._shooter_depth_ema)
-        _reset_ema(self._target_depth_ema)
-        _reset_ema(self._roll_ema)
+        self._slew_yaw.reset()
+        self._slew_pitch.reset()
+        self._f_yaw.reset()
+        self._f_pitch.reset()
+        self._f_left_pupil.reset()
+        self._f_right_pupil.reset()
+        self._f_tgt_center.reset()
+        self._f_tgt_size.reset()
+        self._shooter_depth_ema.reset()
+        self._target_depth_ema.reset()
+        self._roll_ema.reset()
 
         self._target_tpl = None
         self._target_vel = (0.0, 0.0)
@@ -889,8 +846,9 @@ class Eye2LaserTracker:
                 tcx, tcy, tbw, tbh, td = 0.0, 0.0, 0.0, 0.0, 1.05
                 active_label = ""
                 extra_t = []
+            # Absence of detections alone gives no evidence of a profile or occlusion.
             missing_status = (
-                "PROFILE / OCCLUDED"
+                "TRACKING LOST"
                 if self._shooter_missing_streak > self._max_shooter_hold_frames
                 else "ACQUIRING SUBJECT"
             )
@@ -903,7 +861,7 @@ class Eye2LaserTracker:
                 )
             else:
                 att_ratios = (0.0, 0.0, 1.0)
-            return _make_decision(
+            return Eye2LaserFrameDecision(
                 frame_idx=frame_idx,
                 time_s=time_s,
                 valid=False,
@@ -928,7 +886,7 @@ class Eye2LaserTracker:
                 eye_box=(0, 0, 0, 0),
                 cast_mode=effective_cast_mode,
                 active_target_label=active_label,
-                extra_targets=extra_t,
+                extra_targets=tuple(extra_t),
                 is_scene_cut=is_scene_cut,
                 roll_deg=float(self._roll_ema.value or 0.0),
                 glint_ratio=0.0,
@@ -1059,7 +1017,7 @@ class Eye2LaserTracker:
         dz_m = (tgt_depth - sh_depth) if is_hit else 0.0
         dist_m = clamp(math.sqrt(dx_m * dx_m + dy_m * dy_m + dz_m * dz_m), 0.32, 3.20)
 
-        return _make_decision(
+        return Eye2LaserFrameDecision(
             frame_idx=frame_idx,
             time_s=time_s,
             valid=True,
@@ -1087,7 +1045,7 @@ class Eye2LaserTracker:
             subpixel_shift_px=sub_shift,
             cast_mode=effective_cast_mode,
             active_target_label=active_label,
-            extra_targets=extra_targets,
+            extra_targets=tuple(extra_targets),
             is_scene_cut=is_scene_cut,
             roll_deg=roll_deg,
             glint_ratio=glint_ratio,

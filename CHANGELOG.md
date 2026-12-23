@@ -3,6 +3,21 @@
 All notable changes to **EYE2LASER** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Preserve all video frames when audio ends early. Validate decoded frame counts and silent inputs.
+- Honor probe and calibration settings unless the caller overrides them. Respect empty HUD layouts.
+- Stream optional telemetry to disk and skip its construction when disabled.
+- Mark prolonged detection failures as lost tracking. Reject calibration without valid samples.
+- Require both QA sheets and explicit approval for the current review. Report failed or incomplete benchmarks with a nonzero exit status.
+
+### Automation changes
+
+- Use `qa_passed_clips`, `qa_passed` and `qa_errors` for benchmark results. Move `--reviewer` to the separate delivery command.
+- QA checks now use `coverage_ok` and `audio_matches_input`. Regenerate old QA reports and approvals before delivery.
+
 ## [1.0.0] — 2026-12-23
 
 Initial public production release of **EYE2LASER** — an agent-first 3D eye-gaze laser, reticle, top-down radar, and modular tactical HUD overlay pipeline for video.

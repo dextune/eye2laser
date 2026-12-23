@@ -1,6 +1,6 @@
 # Interview Demo Example Pack (`examples/interview-demo/`)
 
-Complete end-to-end artifacts from the 12.01-second, 360-frame red-carpet interview validation run (`1280×720 @ 29.97 fps`).
+The media and JSON files preserve the v1.0.0 interview run (360 frames at 1280×720, 29.97 fps). Its benchmark generated the archived `approval.json` automatically. The current delivery tool requires a new review and explicit approval. The standalone runner follows the latest source.
 
 - `01_videos/eye2laser_interview_demo.mp4`: Final agent-calibrated H.264/AAC MP4 video (`3.9 MB`).
 - `01_videos/preview.jpg`: Hero frame (`f#135`, `t = 4.50 s`) used at the top of the root `README.md`.

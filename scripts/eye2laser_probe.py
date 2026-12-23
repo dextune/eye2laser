@@ -333,6 +333,7 @@ def probe_video(input_video: Path, out_dir: Path, num_samples: int = 24) -> Dict
 
     initial_cal = Eye2LaserCalibration(
         shooter_side=recommended_shooter,
+        cast_mode=cast_mode,
         blink_ear_threshold=rec_blink_thresh,
         target_prior_box=prior_box,
         notes=f"Auto-initialized from eye2laser_probe ({n_samp} keyframes, cast_mode={cast_mode}, cuts={scene_cuts_detected})",

@@ -43,15 +43,15 @@ def diagnose_and_propose(
     meta: Dict[str, Any] = tele_doc.get("meta", {}) if isinstance(tele_doc, dict) else {}
     frames: List[Dict[str, Any]] = tele_doc["frames"] if isinstance(tele_doc, dict) and "frames" in tele_doc else tele_doc
 
-    cal = Eye2LaserCalibration.load_json(base_calibration_path) if (base_calibration_path and base_calibration_path.is_file()) else Eye2LaserCalibration()
-
-    # Resolve cast_mode from explicit arg -> probe.json -> telemetry meta -> heuristic
-    resolved_mode = cast_mode
-    if not resolved_mode and probe_path and probe_path.is_file():
+    cal = Eye2LaserCalibration.load_json(base_calibration_path) if base_calibration_path else Eye2LaserCalibration()
+    # Keep the actual Pass-1 selection when the runner overrode the probe.
+    cal.shooter_side = meta.get("calibration", {}).get("shooter_side", cal.shooter_side)
+    resolved_mode = cast_mode or meta.get("cast_mode")
+    if not resolved_mode and probe_path:
         probe_doc = json.loads(probe_path.read_text(encoding="utf-8"))
         resolved_mode = probe_doc.get("cast_analysis", {}).get("cast_mode")
-    if not resolved_mode:
-        resolved_mode = meta.get("cast_mode")
+    if not resolved_mode and cal.cast_mode != "auto":
+        resolved_mode = cal.cast_mode
     if not resolved_mode:
         has_hit_face = any(f.get("state") == STATE_HIT_FACE for f in frames if f.get("valid", True))
         if cal.target_prior_box is None and not has_hit_face:
@@ -60,13 +60,16 @@ def diagnose_and_propose(
             resolved_mode = "duo"
 
     valid = [f for f in frames if f.get("valid", True)]
-    yaws = np.array([float(f["yaw_deg"]) for f in valid], dtype=np.float64) if valid else np.zeros(0, dtype=np.float64)
-    pitches = np.array([float(f["pitch_deg"]) for f in valid], dtype=np.float64) if valid else np.zeros(0, dtype=np.float64)
+    if not valid:
+        raise ValueError("Cannot calibrate without valid gaze frames")
+    cal.cast_mode = resolved_mode
+    yaws = np.array([float(f["yaw_deg"]) for f in valid], dtype=np.float64)
+    pitches = np.array([float(f["pitch_deg"]) for f in valid], dtype=np.float64)
 
     adjustments: List[str] = []
     solo_zeroing_info: Optional[Dict[str, Any]] = None
 
-    if resolved_mode == "solo" and len(valid) > 0:
+    if resolved_mode == "solo":
         # Solo clip: camera frontal gaze cluster center zeroing (bounded ±4.0 deg)
         frontal_mask = (np.abs(yaws) < 20.0) & (np.abs(pitches) < 20.0)
         cluster_yaws = yaws[frontal_mask] if int(np.count_nonzero(frontal_mask)) >= 5 else yaws
@@ -100,7 +103,7 @@ def diagnose_and_propose(
             "proposed_yaw_offset_deg": cal.yaw_offset_deg,
             "proposed_pitch_offset_deg": cal.pitch_offset_deg,
         }
-    elif len(valid) > 0:
+    else:
         # Duo / Multi clip:
         # 1. Check near-frontal camera cluster (`|yaw| < 15`)
         cam_mask = (np.abs(yaws) < 14.5) & (np.abs(pitches) < 15.5)
@@ -115,13 +118,11 @@ def diagnose_and_propose(
                     )
                     cal.camera_yaw_cone_deg = proposed_cone
 
-        # 2. Symmetric PASSING ray skimming analysis (left shooter -> dx > 0.15, right shooter -> dx < -0.15)
-        is_right_shooter = cal.shooter_side == "right"
+        # Use the target position so automatic shooter selection works on either side.
         passing_near_face: List[float] = []
-        hit_face_y_residuals: List[float] = []
         for f in valid:
-            st = str(f["state"])
-            end_pt = f.get("end_pt", [0.0, 0.0])
+            if f["state"] != STATE_PASSING:
+                continue
             tcx = float(f.get("target_cx", 0.0))
             tcy = float(f.get("target_cy", 0.0))
             mid_y = 0.5 * (float(f["left_iris"][1]) + float(f["right_iris"][1]))
@@ -130,16 +131,12 @@ def diagnose_and_propose(
             pr = math.radians(float(f["pitch_deg"]))
             dx = math.sin(yr) * math.cos(pr)
             dy = -math.sin(pr)
-            toward_target = (dx < -0.15) if is_right_shooter else (dx > 0.15)
-            if toward_target:
-                t_at_target_x = (tcx - mid_x) / dx
-                if t_at_target_x > 20.0:
-                    ray_y_at_target = mid_y + dy * t_at_target_x
-                    dy_res = ray_y_at_target - tcy
-                    if st == STATE_PASSING and abs(dy_res) < 165.0:
-                        passing_near_face.append(dy_res)
-                    elif st == STATE_HIT_FACE:
-                        hit_face_y_residuals.append(float(end_pt[1]) - tcy)
+            if abs(dx) <= 0.15:
+                continue
+            t_at_target_x = (tcx - mid_x) / dx
+            dy_res = mid_y + dy * t_at_target_x - tcy
+            if t_at_target_x > 20.0 and abs(dy_res) < 165.0:
+                passing_near_face.append(dy_res)
 
         if len(passing_near_face) >= 3:
             med_skim = float(np.median(passing_near_face))

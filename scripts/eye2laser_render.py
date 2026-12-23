@@ -32,6 +32,7 @@ except ImportError:
     _HAS_PIL = False
 
 from eye2laser_common import (
+    DEFAULT_TACTICAL_WIDGETS,
     STATE_CAMERA,
     STATE_HIT_FACE,
     Eye2LaserScratchPool,
@@ -45,15 +46,6 @@ _BGR_CYAN_CAM = (250, 238, 198)
 _BGR_CYAN_ELECTRIC = (255, 206, 52)
 _BGR_STANDBY = (162, 174, 192)
 _BGR_GLASS = (12, 16, 24)
-
-DEFAULT_ACTIVE_WIDGETS: Tuple[str, ...] = (
-    "telemetry",
-    "radar",
-    "eye_pip",
-    "ocular_gyro",
-    "kinematic_wave",
-    "dwell_spectrum",
-)
 
 WidgetFn = Callable[[np.ndarray, Any, int, int, int, int, Dict[str, Any]], None]
 
@@ -199,19 +191,9 @@ class Eye2LaserRenderer:
         self._active_widgets: List[str] = []
         self._register_builtin_widgets()
 
-        resolved: Optional[Sequence[str]] = active_widgets
-        if resolved is None and calibration is not None and hasattr(calibration, "resolve_active_widgets"):
-            try:
-                cand = calibration.resolve_active_widgets()
-                if cand:
-                    resolved = cand
-            except Exception:
-                resolved = None
-
-        if resolved is not None:
-            self.set_active_widgets(resolved)
-        else:
-            self._active_widgets = list(DEFAULT_ACTIVE_WIDGETS)
+        if active_widgets is None:
+            active_widgets = calibration.resolve_active_widgets() if calibration is not None else DEFAULT_TACTICAL_WIDGETS
+        self.set_active_widgets(active_widgets)
 
     # ------------------------------------------------------------------
     # Public Modular Widget Registry API
@@ -1139,7 +1121,9 @@ class Eye2LaserRenderer:
 
     def render_frame(self, frame_bgr: np.ndarray, decision: Any) -> np.ndarray:
         canvas = frame_bgr.copy()
-        if bool(getattr(decision, "is_scene_cut", False)):
+        if not self._active_widgets:
+            self._scene_sync_countdown = 0
+        elif getattr(decision, "is_scene_cut", False):
             self._scene_sync_countdown = 4
 
         if not getattr(decision, "valid", False):

@@ -20,10 +20,10 @@
 
 ## CLI Flags (`scripts/eye2laser_run.py`)
 
-- `--hud-preset {tactical,classic,minimal,clean}`
+- `--hud-preset {tactical,classic,minimal,clean}` starts a fresh layout. Empty layouts remain empty.
 - `--hud-widgets <csv>` (explicit override list)
-- `--hud-enable <csv>` (appends to `cal.hud_enabled_extra`)
-- `--hud-disable <csv>` (appends to `cal.hud_disabled_widgets`)
+- `--hud-enable <csv>` (sets the extra widgets)
+- `--hud-disable <csv>` (sets the widgets to remove)
 
 ## Registry API (`Eye2LaserRenderer`)
 

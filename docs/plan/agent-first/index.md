@@ -1,6 +1,6 @@
 # Agent-First Architecture Plan
 
-EYE2LASER separates **deterministic O(1)-memory computer vision** from **AI agent visual supervision**:
+EYE2LASER separates **bounded-memory video rendering** from **AI agent visual supervision**:
 
 1. `eye2laser_probe.py` gives the agent structured cast & profile-dropout facts before spending compute on a full render.
 2. `eye2laser_run.py` executes neural gaze inference, tracking, and glow compositing with zero LLM tokens and bounded memory.

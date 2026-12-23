@@ -1,6 +1,6 @@
-# EYE2LASER Architecture (`v1.0.0`)
+# EYE2LASER Architecture
 
-EYE2LASER is an **agent-first 3D eye-gaze tracking and laser-HUD rendering engine** engineered for deterministic CPU execution, `O(1)` streaming memory usage, and closed-loop AI visual verification.
+EYE2LASER is an **agent-first 3D eye-gaze tracking and laser-HUD rendering engine** engineered for deterministic CPU execution, bounded render memory, and closed-loop AI visual verification.
 
 ## 1. Module Layout
 
@@ -15,7 +15,7 @@ scripts/
 ├── eye2laser_review.py      # Stage 4: 12-frame sheet, 6-frame strip, scene-cut/profile-aware qa_report.json
 ├── eye2laser_delivery.py    # Stage 5: explicit visual approval recorder & --require-approved gate
 ├── eye2laser_run.py         # Streaming FFmpeg pipe orchestrator, HUD CLI flags, memory profiler & standalone bundler
-└── eye2laser_benchmark.py   # Multi-clip 5-stage benchmark orchestrator & overview board generator
+└── eye2laser_benchmark.py   # Batch rendering, technical QA and overview board generation
 ```
 
 ## 2. Core Engineering Subsystems
@@ -28,14 +28,17 @@ scripts/
 
 ### Multi-Cast, Profile & Scene-Cut Tracking (`eye2laser_probe.py`, `eye2laser_track.py`)
 - Classifies footage into `solo`, `duo`, or `multi` (`max_num_faces=4`) while filtering static/bottom-edge poster faces (`cy > 0.64 * h` or `cy + 0.5 * bh > 0.77 * h`, plus next-frame corner `absdiff < 0.9`).
+- The probe stores the selected side and cast mode in its calibration. The runner applies explicit CLI overrides first, then the JSON values. For a missing or automatic cast mode it infers `duo` from a target prior and `solo` otherwise.
+- A missing shooter can reuse the previous detection for five frames. Further misses become invalid `TRACKING LOST` frames. They count against coverage. Target tracking has its own fallback path.
 - Detects hard camera cuts (`scene_cuts_detected`, `is_scene_cut`) to reset optical flow and smoothing states cleanly across shot transitions without jitter penalties.
 - Tracks side-profile co-subjects across FaceMesh dropout intervals using forward-backward pyramidal Lucas-Kanade optical flow, normalized template matching, and YCrCb skin-contour priors.
 - Solves screen-space laser endpoints (`end_pt`) analytically per frame after smoothing angles, pupils, and target boxes (zero post-ray dragging).
 
-### O(1) Memory-Pooled ROI Rendering (`eye2laser_common.py`, `eye2laser_render.py`)
-- `Eye2LaserScratchPool` pre-allocates reusable ONNX NCHW tensors, grayscale ping-pong buffers, and ROI-bounded `float32` glow pools.
-- Eliminates per-frame full-canvas `canvas.copy()` and full-frame RGBA allocations.
-- Benchmark baseline: `41.15 MB` peak Python heap (`tracemalloc`) on 360 HD frames (`1280×720`).
+### Streaming renderer and telemetry
+
+- The estimator owns batched ONNX inputs, the tracker alternates grayscale buffers, and `Eye2LaserScratchPool` serves reusable glow and compositing regions. The renderer copies the input once to preserve it for the eye crop.
+- The runner streams raw BGR frames to FFmpeg. With audio, `apad` and `-shortest` keep the video length authoritative. FFmpeg sends errors directly to stderr.
+- A requested telemetry file accumulates JSON rows on disk and receives its metadata at the end. A successful encode publishes the complete file. Rendering uses bounded memory at fixed resolution. Offline calibration, review and benchmark summaries load the whole file.
 
 ### Modular 6-Widget SF Tactical HUD (`eye2laser_render.py`)
 - Renders 6 built-in widgets across 3 docks (`top_left`: `telemetry`; `bottom_left`: `radar`, `eye_pip`; `bottom_right`: `ocular_gyro`, `kinematic_wave`, `dwell_spectrum`).
@@ -45,5 +48,6 @@ scripts/
 ## 3. Standalone Export & Delivery Gate
 
 - `eye2laser_run.py --export-standalone eye2laser_standalone.py` bundles `common + gaze + track + render + run` into a single portable Python script.
-- `eye2laser_delivery.py <job_dir> --require-approved` blocks unreviewed exports until an explicit visual `approval.json` decision is recorded.
+- Review rejects empty, misindexed or incomplete frame records and compares them against the decoded video. It issues a fresh `review_id` for each successful audit.
+- The benchmark checks technical QA only. Delivery requires both current sheets and a matching explicit approval when `--require-approved` is set. See the [automation reference](../references/automation.md).
 - Related docs: [docs/validation.md](validation.md) · [docs/licensing.md](licensing.md) · [docs/plan/agent-first/decisions.md](plan/agent-first/decisions.md).

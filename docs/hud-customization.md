@@ -56,7 +56,10 @@ python3 scripts/eye2laser_run.py input.mp4 out.mp4 --hud-widgets telemetry,radar
 }
 ```
 
-Resolution order in `Eye2LaserRenderer`:
+An explicit CLI preset starts a fresh layout and clears saved widget overrides. You can then apply `--hud-widgets`, `--hud-enable` and `--hud-disable`. An empty final layout hides all panels and the scene sync badge.
+
+The renderer resolves the layout in this order.
+
 1. If `hud_widgets` is explicitly set (non-`null`), start from that exact list.
 2. Otherwise start from `HUD_PRESETS[hud_preset]` (default `"tactical"`).
 3. Append any widgets in `hud_enabled_extra`.

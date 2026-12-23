@@ -18,7 +18,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Version-v1.0.0-6366F1?style=flat-square&amp;labelColor=172033" alt="Version: v1.0.0">
   <img src="https://img.shields.io/badge/HUD-6--Widget%20Modular%20Console-0E7490?style=flat-square&amp;labelColor=172033" alt="HUD: 6-Widget Modular Console">
-  <img src="https://img.shields.io/badge/Memory-O(1)%20Pooled%20(41MB%20Heap)-047857?style=flat-square&amp;labelColor=172033" alt="Memory: O(1) Pooled">
+  <img src="https://img.shields.io/badge/Render-Streaming-047857?style=flat-square&amp;labelColor=172033" alt="Streaming render">
   <img src="https://img.shields.io/badge/Export-MP4%20%2B%20Telemetry%20JSON-B45309?style=flat-square&amp;labelColor=172033" alt="Export: MP4 and JSON">
 </p>
 
@@ -83,14 +83,14 @@ The [`examples/interview-demo/`](examples/interview-demo/README.md) pack include
 
 | Folder | Contents |
 | --- | --- |
-| [`01_videos/`](examples/interview-demo/01_videos/eye2laser_interview_demo.mp4) | Approved demo render [`eye2laser_interview_demo.mp4`](examples/interview-demo/01_videos/eye2laser_interview_demo.mp4) (`1280×720`, `29.97 fps`, H.264/AAC), animated [`eye2laser_preview.gif`](examples/interview-demo/01_videos/eye2laser_preview.gif), and [`preview.jpg`](examples/interview-demo/01_videos/preview.jpg). |
+| [`01_videos/`](examples/interview-demo/01_videos/eye2laser_interview_demo.mp4) | Archived demo render [`eye2laser_interview_demo.mp4`](examples/interview-demo/01_videos/eye2laser_interview_demo.mp4) (`1280×720`, `29.97 fps`, H.264/AAC), animated [`eye2laser_preview.gif`](examples/interview-demo/01_videos/eye2laser_preview.gif), and [`preview.jpg`](examples/interview-demo/01_videos/preview.jpg). |
 | [`02_agent_probe_and_calibration/`](examples/interview-demo/02_agent_probe_and_calibration/probe.json) | Stage-1 [`probe.json`](examples/interview-demo/02_agent_probe_and_calibration/probe.json), [`probe_sheet.jpg`](examples/interview-demo/02_agent_probe_and_calibration/probe_sheet.jpg), [`probe_calibration.json`](examples/interview-demo/02_agent_probe_and_calibration/probe_calibration.json), Stage-3 [`diagnosis.json`](examples/interview-demo/02_agent_probe_and_calibration/diagnosis.json), and [`calibrated_config.json`](examples/interview-demo/02_agent_probe_and_calibration/calibrated_config.json). |
 | [`03_telemetry_and_qa/`](examples/interview-demo/03_telemetry_and_qa/qa_report.json) | [`qa_report.json`](examples/interview-demo/03_telemetry_and_qa/qa_report.json), [`telemetry.json`](examples/interview-demo/03_telemetry_and_qa/telemetry.json), [`approval.json`](examples/interview-demo/03_telemetry_and_qa/approval.json), [`qa_12frames.jpg`](examples/interview-demo/03_telemetry_and_qa/qa_12frames.jpg), and [`qa_focus_strip.jpg`](examples/interview-demo/03_telemetry_and_qa/qa_focus_strip.jpg). |
 | [`04_render_code/`](examples/interview-demo/04_render_code/eye2laser_standalone.py) | Single-file self-contained [`eye2laser_standalone.py`](examples/interview-demo/04_render_code/eye2laser_standalone.py) exported via `--export-standalone`. |
 
 ## Agent-in-the-loop 5-stage pipeline
 
-Below is the exact end-to-end trace recorded on the interview sample clip from raw input to agent-approved release:
+The following example describes the original v1.0.0 run. Its benchmark wrote the archived approval automatically. For a current delivery, regenerate the QA report and inspect both sheets before approving.
 
 ### Stage 1 — Raw footage pre-flight probe (`eye2laser_probe.py`)
 
@@ -100,7 +100,7 @@ Below is the exact end-to-end trace recorded on the interview sample clip from r
 
 ### Stages 2–4 — Pass-1 streaming render, agent diagnosis, and Pass-2 calibration
 
-1. **Pass 1 (`eye2laser_run.py` + `eye2laser_review.py`)**: Rendered all 360 frames with `O(1)` pooled memory, `0` jitter events, and `20` blink-hold frames. Visual inspection of Pass-1 sheets alongside `eye2laser_calibrate.py` identified near-face skimming frames (`f#075` grazing forehead) and 1-frame `CAMERA` hysteresis hold during fast `3° → 33°` saccades (`f#259`).
+1. **Pass 1 (`eye2laser_run.py` + `eye2laser_review.py`)**: Rendered all 360 frames with pooled image buffers, `0` jitter events, and `20` blink-hold frames. Visual inspection of Pass-1 sheets alongside `eye2laser_calibrate.py` identified near-face skimming frames (`f#075` grazing forehead) and 1-frame `CAMERA` hysteresis hold during fast `3° → 33°` saccades (`f#259`).
 2. **Closed-loop calibration (`calibrated_config.json`)**: Adjusted `face_offset_y_ratio` (`0.000 → -0.100`) and `face_ellipse_scale_y` (`0.480 → 0.530`), enabled immediate `CAMERA` release on decisive saccades, and unified 3D center-to-center distance with the Top-Down 3D radar.
 3. **Pass 2 verification (`qa_12frames.jpg` & `qa_focus_strip.jpg`)**: Recovered clean forehead/eye lock (`HIT_FACE`, `149` frames), instant saccade lock, and stable angle hold across all **20 detected blink frames** with **0 jitter events** and **0 target jumps**.
 
@@ -121,7 +121,7 @@ Give your AI coding agent (Gemini CLI, Claude Code, Codex, Cursor) the repositor
 ### Keep the agent in control
 
 - **Never trust exit code 0 alone**: A pipeline can finish cleanly while aiming lasers above a taller co-host's forehead. Always inspect `probe_sheet.jpg`, `qa_12frames.png`, and `qa_focus_strip.png`.
-- **Keep calibration declarative**: Pass `--calibration calibrated_config.json` rather than hardcoding magic numbers in source files.
+- The probe saves `shooter_side` and `cast_mode` in the calibration JSON. Explicit `--shooter` and `--cast-mode` options override those fields. In `multi` mode the detector accepts up to four faces.
 - **Enforce explicit approval**: `eye2laser_delivery.py <job_dir> --require-approved` blocks unreviewed exports until an explicit visual `approval.json` decision is recorded.
 
 ## Quick start
@@ -178,19 +178,23 @@ python3 scripts/eye2laser_delivery.py jobs/take1 --require-approved
 | `--telemetry-json path/to/telemetry.json` | Export per-frame gaze angles, `status_label`, `is_scene_cut`, sub-pixel shifts, EAR/blink states, and RSS/heap memory metrics |
 | `--export-standalone eye2laser_standalone.py` | Bundle `common + gaze + track + render + run` into a single portable Python file |
 
+The video determines the export length. FFmpeg pads short audio with silence and trims long audio. Silent inputs stay silent. QA compares the decoded frame count with the telemetry and checks that the audio stream presence matches the input. Each new QA run requires a fresh approval.
+
 ### Multi-clip benchmark suite (`eye2laser_benchmark.py`)
 
-Run the full 5-stage loop (`probe → pass1 → calibrate → pass2 → review → delivery`) across solo, duo, glasses-glare, multi-cut, and 3-person panel clips defined in a JSON manifest:
+Create `benchmark_manifest.json` next to your input files. For a single clip, use `{"clips":[{"id":"take1","path":"input.mp4"}]}`. Run automated QA with the following command.
 
 ```bash
 python3 scripts/eye2laser_benchmark.py --manifest benchmark_manifest.json --work-dir jobs/benchmark
 ```
 
-Produces `benchmark_summary.json`, `benchmark_summary.md`, and a stacked `[Probe | Pass-2 Rendered | Zoomed Pupil]` visual overview board (`benchmark_overview.jpg`).
+The benchmark writes JSON and Markdown summaries plus `benchmark_overview.jpg` for completed clips. Exit code 0 requires every clip to finish and pass technical QA. The benchmark never writes a visual approval. To release a clip, inspect both sheets in `jobs/benchmark/<id>/review/` and run the two delivery commands from Step 5 against that directory.
+
+**Archived v1.0.0 results.** The table uses the original tracking and automated checks. See [validation](docs/validation.md) for the current checks and rerun results.
 
 ![EYE2LASER 6-clip multi-scenario benchmark overview](examples/benchmark-clips/benchmark_overview.jpg)
 
-| Clip | Mode | Shooter | Frames | Valid% | Cuts | Jitter | TgtJump | HIT_FACE | CAMERA | Err(px) | RSS(MB) | ms/f | Gate |
+| Clip | Mode | Shooter | Frames | Valid% | Cuts | Jitter | TgtJump | HIT_FACE | CAMERA | Err(px) | RSS(MB) | ms/f | Legacy QA |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | `01_red_carpet_duo` | `duo` | `left` | 360 | 100.0% | 0 | 0 | 0 | 149 | 74 | 81.8 | 282.5 | 142.8 | PASS |
 | `02_solo_monologue` | `solo` | `left` | 240 | 100.0% | 0 | 0 | 0 | 0 | 240 | 0.0 | 293.6 | 110.1 | PASS |
@@ -215,18 +219,12 @@ scripts/
 ├── eye2laser_review.py      # Stage 4: 12-frame sheet, 6-frame strip, scene-cut/profile-aware qa_report.json
 ├── eye2laser_delivery.py    # Stage 5: explicit visual approval recorder & release gate
 ├── eye2laser_run.py         # Streaming FFmpeg pipe orchestrator (--shooter auto), memory profiler & bundler
-└── eye2laser_benchmark.py   # Multi-clip 5-stage benchmark orchestrator & overview board generator
+└── eye2laser_benchmark.py   # Batch rendering, technical QA and overview board generation
 ```
 
-### Measured engineering gains (`1280×720`, 360 frames on CPU)
+### Memory and validation
 
-| Metric | Initial unpooled baseline | Unified `eye2laser` engine | Improvement |
-| --- | ---: | ---: | --- |
-| Total 360-frame runtime | `231.85 s` (`644.0 ms/f`) | **`35.60 s` (`98.9 ms/f`)** | **6.5× faster** |
-| Per-frame transient full-canvas copies | 4 BGR copies + 1 full RGBA (`~14.7 MB/f`) | **0 full-canvas copies** (`Eye2LaserScratchPool` ROIs) | **>95% less heap churn** |
-| Peak Python heap (`tracemalloc`) | Unbounded per-frame churn | **`41.15 MB` (`RSS_peak = 217.8 MB`)** | `O(1)` streaming footprint |
-| Pupil center localization | Single raw landmark (`468` / `473`) | **5-pt Kåsa circle + glint-masked sub-pixel dark centroid** | Mean `0.501 px` (`p95 0.939 px`) correction |
-| Eyelid blink stability | Unfiltered pitch dip during closure | **Vertical 6-pt EAR blink-hold (`20` frames gated)** | `0` jitter events (`max dpitch = 6.58°`) |
+The renderer reuses image buffers and writes requested telemetry one frame at a time. Without `--telemetry-json` it skips row construction entirely. At a fixed resolution, render memory stays bounded as duration increases. Calibration, review and benchmark reporting still read whole telemetry files. See [measurements and limitations](docs/validation.md).
 
 Run the unit and compliance test suite:
 

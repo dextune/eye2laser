@@ -238,7 +238,7 @@ class Eye2LaserFrameDecision:
     subpixel_shift_px: float = 0.0
     cast_mode: str = "duo"
     active_target_label: str = "SUBJ B"
-    extra_targets: Tuple[Tuple[float, float, float, float], ...] = ()
+    extra_targets: Tuple[Dict[str, Any], ...] = ()
     is_scene_cut: bool = False
     roll_deg: float = 0.0
     glint_ratio: float = 0.0
@@ -303,6 +303,10 @@ class OneEuroFilter2D:
         self.fx = OneEuroFilter1D(min_cutoff, beta, d_cutoff)
         self.fy = OneEuroFilter1D(min_cutoff, beta, d_cutoff)
 
+    def reset(self) -> None:
+        self.fx.reset()
+        self.fy.reset()
+
     def __call__(self, pt: Tuple[float, float], t: float) -> Tuple[float, float]:
         return (self.fx(pt[0], t), self.fy(pt[1], t))
 
@@ -315,6 +319,9 @@ class EMAFilter:
     def __init__(self, alpha: float = 0.15) -> None:
         self.alpha = clamp(float(alpha), 1e-3, 1.0)
         self._val: Optional[float] = None
+
+    def reset(self) -> None:
+        self._val = None
 
     @property
     def value(self) -> Optional[float]:
@@ -336,6 +343,9 @@ class SlewRateLimiter:
     def __init__(self, max_step: float = 11.5) -> None:
         self.max_step = float(max_step)
         self._prev: Optional[float] = None
+
+    def reset(self) -> None:
+        self._prev = None
 
     def __call__(self, x: float) -> float:
         if self._prev is None:

@@ -38,6 +38,8 @@ class TestEye2LaserV1Release(unittest.TestCase):
 
         cal_clean = Eye2LaserCalibration(hud_preset="clean")
         self.assertEqual(list(cal_clean.resolve_active_widgets()), [])
+        for empty in (cal_clean, Eye2LaserCalibration(hud_disabled_widgets=HUD_PRESETS["tactical"])):
+            self.assertEqual(Eye2LaserRenderer(640, 360, calibration=empty)._active_widgets, [])
 
         cal_override = Eye2LaserCalibration(
             hud_preset="clean",

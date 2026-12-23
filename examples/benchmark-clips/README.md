@@ -2,7 +2,7 @@
 
 This directory documents the 6-clip open-licensed benchmark suite used to validate `eye2laser` generalization across diverse camera framings, lighting conditions, eyewear reflections, skin tones, cast modes (`solo`, `duo`, and `multi`), shooter sides (`left`, `right`, and `auto`), and hard scene cuts.
 
-> **Important:** Raw `.mp4` benchmark clips are stored externally in the local workspace (`/tmp/eye2laser_ma/raw_clips/`) during multi-agent evaluation rather than committed directly into Git, keeping repository history lightweight and preserving clean license separation between EYE2LASER's [MIT code license](../../LICENSE) and third-party media terms.
+> The archived v1.0.0 summaries include automatic approvals. The current benchmark reports technical QA only. See [automation](../../references/automation.md) for the separate visual review step. Raw clips are kept outside Git.
 
 ## Benchmark Clip Inventory
 
@@ -17,7 +17,7 @@ This directory documents the 6-clip open-licensed benchmark suite used to valida
 
 ## Excerpts and Modifications
 
-All clips are normalized to `1280x720`, H.264 (`yuv420p`), and AAC stereo audio (`44.1 kHz`). Exact excerpt timestamps and processing details are recorded in `manifest.json`:
+All clips are normalized to `1280x720`, H.264 (`yuv420p`), and AAC stereo audio (`44.1 kHz`). Use the following source excerpts to prepare local benchmark inputs.
 
 1. **`01_red_carpet_duo`**: `00:00:20–00:00:32` (trimmed single excerpt, 360 frames).
 2. **`02_solo_monologue`**: `00:00:12–00:00:20` (trimmed single excerpt, scaled/padded to 1280x720 at 30 fps).

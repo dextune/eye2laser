@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from eye2laser_benchmark import _format_markdown_table, _load_manifest_clips  # noqa: E402
+from eye2laser_benchmark import _format_markdown_table, _load_manifest_clips, main as benchmark_main  # noqa: E402
 from eye2laser_calibrate import diagnose_and_propose  # noqa: E402
 from eye2laser_common import STATE_CAMERA, STATE_PASSING, Eye2LaserCalibration  # noqa: E402
 from eye2laser_probe import _detect_scene_cuts  # noqa: E402
@@ -92,6 +92,11 @@ class TestEye2LaserMultiClipOrchestrator(unittest.TestCase):
             self.assertEqual(diag["shooter_side"], "right")
             # Ray arrives above target_cy -> negative dy_res -> negative face_offset_y_ratio adjustment
             self.assertLess(diag["calibrated_parameters"]["face_offset_y_ratio"], 0.0)
+            tele["meta"]["calibration"] = {"shooter_side": "auto"}
+            tp.write_text(json.dumps(tele), encoding="utf-8")
+            auto = diagnose_and_propose(tp, cal_in, job / "auto")
+            self.assertEqual(auto["calibrated_parameters"]["shooter_side"], "auto")
+            self.assertLess(auto["calibrated_parameters"]["face_offset_y_ratio"], 0.0)
 
     def test_review_exempts_scene_cut_resets_from_jitter_and_target_jumps(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -189,11 +194,25 @@ class TestEye2LaserMultiClipOrchestrator(unittest.TestCase):
                         "hit_face_mean_err_px": 18.4,
                         "rss_peak_mb": 240.2,
                         "ms_per_frame": 38.5,
-                        "delivery_approved": True,
+                        "qa_passed": True,
                     }
                 ]
             )
             self.assertIn("| c1 | duo | right | 120 | 99.0% | 1 | 0 | 0 | 45 | 30 | 18.4 | 240.2 | 38.5 | PASS |", md)
+
+    def test_benchmark_exit_requires_all_clips_and_qa_checks(self) -> None:
+        for completed, passed, expected in ((2, 2, 0), (2, 0, 1), (2, 1, 1), (1, 1, 1), (0, 0, 1)):
+            summary = {"total_clips": 2, "completed_clips": completed, "qa_passed_clips": passed}
+            with patch("sys.argv", ["bench", "--manifest", "m.json", "--work-dir", "jobs"]), \
+                    patch("eye2laser_benchmark.run_benchmark", return_value=summary):
+                self.assertEqual(benchmark_main(), expected)
+
+    def test_calibration_rejects_missing_tracking(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "frames.json"
+            path.write_text(json.dumps({"frames": [{"valid": False}]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "without valid gaze"):
+                diagnose_and_propose(path, None, Path(td))
 
     def test_review_accounts_legitimate_profile_occluded_frames(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -248,7 +267,7 @@ class TestEye2LaserMultiClipOrchestrator(unittest.TestCase):
             self.assertEqual(rep["occluded_frames"], 5)
             self.assertAlmostEqual(rep["valid_frame_ratio"], 0.75, places=3)
             self.assertAlmostEqual(rep["accounted_ratio"], 1.0, places=3)
-            self.assertTrue(rep["checks"]["valid_ratio_ge_0.95"])
+            self.assertTrue(rep["checks"]["coverage_ok"])
 
             # Unexplained dropouts (not PROFILE / OCCLUDED) must still FAIL
             for r in rows[15:]:
@@ -258,7 +277,7 @@ class TestEye2LaserMultiClipOrchestrator(unittest.TestCase):
             with patch("eye2laser_review._probe_media", return_value=fake_media):
                 rep2 = run_qa_audit(mp4, tp2, job / "qa_lost")
             self.assertEqual(rep2["occluded_frames"], 0)
-            self.assertFalse(rep2["checks"]["valid_ratio_ge_0.95"])
+            self.assertFalse(rep2["checks"]["coverage_ok"])
 
     def test_run_cli_accepts_shooter_auto(self) -> None:
         import subprocess

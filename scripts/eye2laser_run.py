@@ -16,14 +16,17 @@ import json
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from tempfile import TemporaryDirectory
+from typing import Any, Dict, Iterator, List, Optional, TextIO
 
 import cv2
 
 from eye2laser_common import (
     EYE2LASER_VERSION,
     Eye2LaserCalibration,
+    Eye2LaserFrameDecision,
     Eye2LaserMemoryProfiler,
 )
 from eye2laser_gaze import Eye2LaserGazeEstimator
@@ -130,10 +133,48 @@ def export_eye2laser_standalone(target_path: Path) -> Path:
     return target_path
 
 
+def _telemetry_row(dec: Eye2LaserFrameDecision) -> Dict[str, Any]:
+    return {
+        "frame_idx": dec.frame_idx,
+        "time_s": round(dec.time_s, 4),
+        "valid": dec.valid,
+        "state": dec.state,
+        "status_label": dec.status_label,
+        "yaw_deg": round(dec.yaw_deg, 2),
+        "pitch_deg": round(dec.pitch_deg, 2),
+        "is_hit": dec.is_hit,
+        "end_pt": [round(dec.end_pt[0], 2), round(dec.end_pt[1], 2)],
+        "left_iris": [round(dec.left_iris[0], 2), round(dec.left_iris[1], 2)],
+        "right_iris": [round(dec.right_iris[0], 2), round(dec.right_iris[1], 2)],
+        "target_cx": round(dec.target_cx, 2),
+        "target_cy": round(dec.target_cy, 2),
+        "target_source": dec.target_source,
+        "mean_ear": round(dec.mean_ear, 3),
+        "is_blink": dec.is_blink,
+        "is_scene_cut": dec.is_scene_cut,
+        "subpixel_shift_px": round(dec.subpixel_shift_px, 3),
+    }
+
+
+@contextmanager
+def _telemetry_stream(path: Optional[Path]) -> Iterator[Optional[TextIO]]:
+    """Publish the JSON only after the encoder and the writer both finish."""
+    if path is None:
+        yield None
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as tmp:
+        pending = Path(tmp) / "telemetry.json"
+        with pending.open("w", encoding="utf-8") as stream:
+            stream.write('{"frames":[\n')
+            yield stream
+        pending.replace(path)
+
+
 def run_eye2laser_pipeline(
     input_video: Path,
     output_video: Path,
-    shooter_side: str = "left",
+    shooter_side: Optional[str] = None,
     calibration_path: Optional[Path] = None,
     telemetry_path: Optional[Path] = None,
     crf: int = 20,
@@ -150,24 +191,22 @@ def run_eye2laser_pipeline(
     fps = stream_meta["fps"]
     r_fps = stream_meta["r_frame_rate"]
 
-    if calibration_path and calibration_path.is_file():
-        cal = Eye2LaserCalibration.load_json(calibration_path)
-    else:
-        cal = Eye2LaserCalibration(shooter_side=shooter_side or "left")
-    if shooter_side in ("left", "right", "auto"):
+    cal = Eye2LaserCalibration.load_json(calibration_path) if calibration_path else Eye2LaserCalibration()
+    if shooter_side is not None:
         cal.shooter_side = shooter_side
-
-    resolved_cast_mode = cast_mode or ("solo" if cal.target_prior_box is None else "duo")
+    resolved_cast_mode = cast_mode or cal.cast_mode
+    if resolved_cast_mode == "auto":
+        resolved_cast_mode = "solo" if cal.target_prior_box is None else "duo"
+    cal.cast_mode = resolved_cast_mode
     if resolved_cast_mode == "solo":
         cal.target_prior_box = None
-        if hasattr(cal, "cast_mode"):
-            cal.cast_mode = "solo"
-    elif cast_mode in ("duo", "multi") and hasattr(cal, "cast_mode"):
-        cal.cast_mode = cast_mode
 
     # Modular HUD overrides from CLI (defaults to cal.hud_preset = "tactical")
     if hud_preset is not None:
         cal.hud_preset = hud_preset
+        cal.hud_widgets = None
+        cal.hud_enabled_extra = ()
+        cal.hud_disabled_widgets = ()
     if hud_widgets is not None:
         cal.hud_widgets = tuple(hud_widgets)
     if hud_enabled_extra is not None:
@@ -177,18 +216,11 @@ def run_eye2laser_pipeline(
 
     max_faces = 4 if resolved_cast_mode == "multi" else 2
 
-    mem_prof = Eye2LaserMemoryProfiler()
-    mem_prof.start()
-    t0 = time.perf_counter()
-
-    estimator = Eye2LaserGazeEstimator(max_num_faces=max_faces, calibration=cal, static_image_mode=False)
-    tracker = Eye2LaserTracker(w, h, fps=fps, shooter_side=cal.shooter_side, calibration=cal)
-    renderer = Eye2LaserRenderer(w, h, show_eye_guides=True, calibration=cal)
-
     output_video.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg_cmd = [
         "ffmpeg",
         "-y",
+        "-loglevel", "error",
         "-f",
         "rawvideo",
         "-vcodec",
@@ -203,7 +235,10 @@ def run_eye2laser_pipeline(
         "-",
     ]
     if stream_meta["has_audio"]:
-        ffmpeg_cmd.extend(["-i", str(input_video), "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "aac", "-b:a", "128k", "-shortest"])
+        ffmpeg_cmd.extend([
+            "-i", str(input_video), "-map", "0:v:0", "-map", "1:a:0",
+            "-af", "apad", "-c:a", "aac", "-b:a", "128k", "-shortest",
+        ])
     else:
         ffmpeg_cmd.extend(["-map", "0:v:0"])
     ffmpeg_cmd.extend(
@@ -222,74 +257,59 @@ def run_eye2laser_pipeline(
         ]
     )
 
-    cap = cv2.VideoCapture(str(input_video))
-    if not cap.isOpened():
-        raise RuntimeError(f"Cannot open input video: {input_video}")
+    with _telemetry_stream(telemetry_path) as stream:
+        mem_prof = Eye2LaserMemoryProfiler()
+        mem_prof.start()
+        t0 = time.perf_counter()
+        frame_idx = 0
+        estimator = None
+        cap = cv2.VideoCapture(str(input_video))
+        try:
+            if not cap.isOpened():
+                raise RuntimeError(f"Cannot open input video: {input_video}")
+            estimator = Eye2LaserGazeEstimator(max_num_faces=max_faces, calibration=cal, static_image_mode=False)
+            tracker = Eye2LaserTracker(w, h, fps=fps, shooter_side=cal.shooter_side, calibration=cal)
+            renderer = Eye2LaserRenderer(w, h, show_eye_guides=True, calibration=cal)
+            # Inherit stderr so a long encode cannot block on an unread log pipe.
+            with subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) as proc:
+                assert proc.stdin is not None
+                while True:
+                    if 0 < max_frames <= frame_idx:
+                        break
+                    ok, frame = cap.read()
+                    if not ok:
+                        break
 
-    proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    telemetry_rows: List[Dict[str, Any]] = []
-    frame_idx = 0
+                    faces = estimator.detect_faces(frame)
+                    dec = tracker.update(frame_idx, frame, faces)
+                    rendered = renderer.render_frame(frame, dec)
 
-    try:
-        while True:
-            if 0 < max_frames <= frame_idx:
-                break
-            ok, frame = cap.read()
-            if not ok:
-                break
+                    proc.stdin.write(memoryview(rendered))
 
-            faces = estimator.detect_faces(frame)
-            dec = tracker.update(frame_idx, frame, faces)
-            rendered = renderer.render_frame(frame, dec)
+                    if stream is not None:
+                        if frame_idx:
+                            stream.write(",\n")
+                        stream.write(json.dumps(_telemetry_row(dec), ensure_ascii=False))
+                    if frame_idx % 30 == 0:
+                        mem_prof.sample()
+                    frame_idx += 1
+            if proc.returncode:
+                raise RuntimeError(f"FFmpeg encoding failed (code={proc.returncode})")
+            if not frame_idx:
+                raise RuntimeError("Input produced no video frames")
 
-            assert proc.stdin is not None
-            proc.stdin.write(rendered.tobytes())
+        finally:
+            cap.release()
+            if estimator is not None:
+                estimator.close()
+            mem_stats = mem_prof.stop()
 
-            telemetry_rows.append(
-                {
-                    "frame_idx": dec.frame_idx,
-                    "time_s": round(dec.time_s, 4),
-                    "valid": dec.valid,
-                    "state": dec.state,
-                    "status_label": dec.status_label,
-                    "yaw_deg": round(dec.yaw_deg, 2),
-                    "pitch_deg": round(dec.pitch_deg, 2),
-                    "is_hit": dec.is_hit,
-                    "end_pt": [round(dec.end_pt[0], 2), round(dec.end_pt[1], 2)],
-                    "left_iris": [round(dec.left_iris[0], 2), round(dec.left_iris[1], 2)],
-                    "right_iris": [round(dec.right_iris[0], 2), round(dec.right_iris[1], 2)],
-                    "target_cx": round(dec.target_cx, 2),
-                    "target_cy": round(dec.target_cy, 2),
-                    "target_source": dec.target_source,
-                    "mean_ear": round(dec.mean_ear, 3),
-                    "is_blink": dec.is_blink,
-                    "is_scene_cut": bool(getattr(dec, "is_scene_cut", False)),
-                    "subpixel_shift_px": round(dec.subpixel_shift_px, 3),
-                }
-            )
-            if frame_idx % 30 == 0:
-                mem_prof.sample()
-            frame_idx += 1
-    finally:
-        cap.release()
-        estimator.close()
-        if proc.stdin:
-            proc.stdin.close()
-        stderr_bytes = proc.stderr.read() if proc.stderr else b""
-        ret_code = proc.wait()
-        if ret_code != 0:
-            raise RuntimeError(f"FFmpeg encoding failed (code={ret_code}): {stderr_bytes.decode('utf-8', errors='ignore')[-600:]}")
-
-    elapsed_s = max(time.perf_counter() - t0, 1e-4)
-    mem_stats = mem_prof.stop()
-    mem_stats["elapsed_s"] = round(elapsed_s, 2)
-    mem_stats["ms_per_frame"] = round((elapsed_s * 1000.0) / max(frame_idx, 1), 2)
-    mem_stats["effective_fps"] = round(frame_idx / elapsed_s, 2)
-
-    if telemetry_path is not None:
-        telemetry_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "meta": {
+        elapsed_s = max(time.perf_counter() - t0, 1e-4)
+        mem_stats["elapsed_s"] = round(elapsed_s, 2)
+        mem_stats["ms_per_frame"] = round(elapsed_s * 1000.0 / frame_idx, 2)
+        mem_stats["effective_fps"] = round(frame_idx / elapsed_s, 2)
+        if stream is not None:
+            meta = {
                 "project": "EYE2LASER",
                 "version": EYE2LASER_VERSION,
                 "input_video": str(input_video),
@@ -298,13 +318,12 @@ def run_eye2laser_pipeline(
                 "height": h,
                 "r_frame_rate": r_fps,
                 "frames": frame_idx,
+                "input_has_audio": stream_meta["has_audio"],
                 "cast_mode": resolved_cast_mode,
                 "calibration": cal.to_dict(),
                 "memory_and_runtime": mem_stats,
-            },
-            "frames": telemetry_rows,
-        }
-        telemetry_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            }
+            stream.write('\n],"meta":' + json.dumps(meta, ensure_ascii=False) + "}\n")
 
     return {
         "frames": frame_idx,
@@ -323,7 +342,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="EYE2LASER Streaming Neural 3D Eye-Gaze Laser Pipeline")
     parser.add_argument("input_video", nargs="?", type=Path, help="Input MP4/WebM path")
     parser.add_argument("output_video", nargs="?", type=Path, help="Output H.264 MP4 path")
-    parser.add_argument("--shooter", choices=["left", "right", "auto"], default="left", help="Subject side emitting gaze lasers (use 'auto' for multi-cut/panel clips)")
+    parser.add_argument("--shooter", choices=["left", "right", "auto"], default=None, help="Subject side emitting gaze lasers (use 'auto' for multi-cut/panel clips)")
     parser.add_argument("--cast-mode", choices=["solo", "duo", "multi"], default=None, help="Optional cast mode (solo/duo/multi)")
     parser.add_argument("--calibration", type=Path, default=None, help="Path to calibration JSON (from probe or calibrate)")
     parser.add_argument("--hud-preset", choices=["tactical", "classic", "minimal", "clean"], default=None, help="Modular HUD preset (default: calibration.hud_preset='tactical')")
